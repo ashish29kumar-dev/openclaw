@@ -13,13 +13,13 @@ describe("MigrationService.getEnv", () => {
   const logWarnMock = vi.mocked(logWarn);
 
   beforeEach(() => {
+    vi.clearAllMocks();
     // Reset the strict mode cache before each test
     // @ts-expect-error - accessing private static for testing
     MigrationService.strictModeCache = undefined;
     mockExistsSync = vi.fn().mockReturnValue(false);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     vi.spyOn(fs, "existsSync").mockImplementation(mockExistsSync as any);
-    logWarnMock.mockClear();
   });
 
   afterEach(() => {
@@ -103,10 +103,7 @@ describe("MigrationService.getEnv", () => {
   });
 
   test("warns with the actual legacy key that was used", () => {
-    const env = {
-      MOLTBOT_GATEWAY_TOKEN: "ancient-token",
-      OPENCLAW_ALLOW_LEGACY_ENV: "1",
-    };
+    const env = { MOLTBOT_GATEWAY_TOKEN: "ancient-token" };
 
     expect(MigrationService.getEnv("GATEWAY_TOKEN", env)).toBe("ancient-token");
     expect(logWarnMock).toHaveBeenCalledWith(
