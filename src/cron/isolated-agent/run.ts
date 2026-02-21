@@ -1,6 +1,7 @@
 import {
   resolveAgentConfig,
   resolveAgentDir,
+  resolveEffectiveModelRecoveryProbeIntervalMs,
   resolveAgentModelFallbacksOverride,
   resolveAgentWorkspaceDir,
   resolveDefaultAgentId,
@@ -455,6 +456,10 @@ export async function runCronIsolatedAgentTurn(params: {
       provider,
       model,
       agentDir,
+      primaryRecoveryProbeIntervalMs: resolveEffectiveModelRecoveryProbeIntervalMs(
+        params.cfg,
+        agentId,
+      ),
       fallbacksOverride:
         payloadFallbacks ?? resolveAgentModelFallbacksOverride(params.cfg, agentId),
       run: (providerOverride, modelOverride) => {
