@@ -1,9 +1,6 @@
-import type {
-  BlockStreamingCoalesceConfig,
-  DmPolicy,
-  GroupPolicy,
-  ReplyToMode,
-} from "openclaw/plugin-sdk";
+import type { BlockStreamingCoalesceConfig, DmPolicy, GroupPolicy } from "openclaw/plugin-sdk";
+
+export type MattermostReplyToMode = "off" | "first" | "all";
 
 export type MattermostChatMode = "oncall" | "onmessage" | "onchar";
 
