@@ -1904,7 +1904,7 @@ describe("QmdMemoryManager", () => {
     }
   });
 
-  it("reuses exported session markdown files for active and archived sessions", async () => {
+  it("reuses exported session markdown files for active and reset sessions", async () => {
     const writeFileSpy = vi.spyOn(fs, "writeFile");
     const sessionsDir = path.join(stateDir, "agents", agentId, "sessions");
     await fs.mkdir(sessionsDir, { recursive: true });
@@ -1912,10 +1912,6 @@ describe("QmdMemoryManager", () => {
     const resetSessionFile = path.join(
       sessionsDir,
       "session-1.jsonl.reset.2026-02-14T19-44-05.473Z",
-    );
-    const deletedSessionFile = path.join(
-      sessionsDir,
-      "session-2.jsonl.deleted.2026-02-16T10-46-16.541Z",
     );
     await fs.writeFile(
       sessionFile,
@@ -1925,11 +1921,6 @@ describe("QmdMemoryManager", () => {
     await fs.writeFile(
       resetSessionFile,
       '{"type":"message","message":{"role":"assistant","content":"reset snapshot"}}\n',
-      "utf-8",
-    );
-    await fs.writeFile(
-      deletedSessionFile,
-      '{"type":"message","message":{"role":"user","content":"deleted snapshot"}}\n',
       "utf-8",
     );
 
@@ -1952,7 +1943,7 @@ describe("QmdMemoryManager", () => {
     const reasonCount = writeFileSpy.mock.calls.length;
     await manager.sync({ reason: "manual" });
     const firstExportWrites = writeFileSpy.mock.calls.length;
-    expect(firstExportWrites).toBe(reasonCount + 3);
+    expect(firstExportWrites).toBe(reasonCount + 2);
 
     await manager.sync({ reason: "manual" });
     expect(writeFileSpy.mock.calls.length).toBe(firstExportWrites);

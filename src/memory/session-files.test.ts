@@ -96,7 +96,7 @@ describe("buildSessionEntry", () => {
       true,
     );
     expect(isIndexableSessionTranscriptFileName("abc.jsonl.deleted.2026-02-16T10-46-16.541Z")).toBe(
-      true,
+      false,
     );
     expect(isIndexableSessionTranscriptFileName("abc.jsonl.bak.2026-02-16T10-46-16.541Z")).toBe(
       false,
@@ -104,7 +104,7 @@ describe("buildSessionEntry", () => {
     expect(isIndexableSessionTranscriptFileName("abc.md")).toBe(false);
   });
 
-  it("lists active, reset, and deleted transcript files for an agent", async () => {
+  it("lists active and reset transcript files for an agent", async () => {
     const stateDir = path.join(tmpDir, "state");
     vi.stubEnv("OPENCLAW_STATE_DIR", stateDir);
     const sessionsDir = path.join(stateDir, "agents", "main", "sessions");
@@ -119,7 +119,6 @@ describe("buildSessionEntry", () => {
     expect(files.map((file) => path.basename(file)).toSorted()).toEqual([
       "active.jsonl",
       "archived.jsonl.reset.2026-02-14T19-44-05.473Z",
-      "pruned.jsonl.deleted.2026-02-16T10-46-16.541Z",
     ]);
   });
 });

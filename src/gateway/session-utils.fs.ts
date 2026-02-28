@@ -178,7 +178,7 @@ export function archiveFileOnDisk(filePath: string, reason: ArchiveFileReason): 
   const ts = formatSessionArchiveTimestamp();
   const archived = `${filePath}.${reason}.${ts}`;
   fs.renameSync(filePath, archived);
-  if (reason === "reset" || reason === "deleted") {
+  if (reason === "reset") {
     emitSessionTranscriptUpdate(archived);
   }
   return archived;

@@ -733,19 +733,15 @@ describe("archiveSessionTranscripts", () => {
     vi.unstubAllEnvs();
   });
 
-  test("emits transcript updates for reset and deleted archives", () => {
+  test("emits transcript updates for reset archives", () => {
     const emitSpy = vi.spyOn(transcriptEvents, "emitSessionTranscriptUpdate");
     const resetPath = path.join(tmpDir, "emit-reset.jsonl");
-    const deletedPath = path.join(tmpDir, "emit-deleted.jsonl");
     fs.writeFileSync(resetPath, '{"type":"session"}\n', "utf-8");
-    fs.writeFileSync(deletedPath, '{"type":"session"}\n', "utf-8");
 
     const archivedReset = archiveFileOnDisk(resetPath, "reset");
-    const archivedDeleted = archiveFileOnDisk(deletedPath, "deleted");
 
-    expect(emitSpy).toHaveBeenCalledTimes(2);
+    expect(emitSpy).toHaveBeenCalledTimes(1);
     expect(emitSpy).toHaveBeenNthCalledWith(1, archivedReset);
-    expect(emitSpy).toHaveBeenNthCalledWith(2, archivedDeleted);
     emitSpy.mockRestore();
   });
 

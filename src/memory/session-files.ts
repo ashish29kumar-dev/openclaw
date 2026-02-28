@@ -7,8 +7,8 @@ import { hashText } from "./internal.js";
 
 const log = createSubsystemLogger("memory");
 
-const SESSION_TRANSCRIPT_FILE_RE = /\.jsonl(?:\.(?:reset|deleted)(?:\..+)?)?$/;
-const ARCHIVED_SESSION_TRANSCRIPT_FILE_RE = /\.jsonl\.(?:reset|deleted)(?:\..+)?$/;
+const SESSION_TRANSCRIPT_FILE_RE = /\.jsonl(?:\.reset(?:\..+)?)?$/;
+const ARCHIVED_SESSION_TRANSCRIPT_FILE_RE = /\.jsonl\.reset(?:\..+)?$/;
 
 export type SessionFileEntry = {
   path: string;
