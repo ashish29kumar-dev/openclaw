@@ -446,6 +446,7 @@ describe("chat directive tag stripping for non-streaming final payloads", () => 
 
     attachmentParseState.onParse = () => {
       context.dedupe.set(`chat:${idempotencyKey}`, {
+        ts: Date.now(),
         ok: true,
         payload: { runId: idempotencyKey, status: "ok" as const },
       });
