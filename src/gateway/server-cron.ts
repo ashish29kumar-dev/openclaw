@@ -186,12 +186,15 @@ export function buildGatewayCronService(params: {
       // fully resolved agent heartbeat config so cron-triggered heartbeats
       // respect agent-specific overrides (agents.list[].heartbeat) before
       // falling back to agents.defaults.heartbeat.
-      const agentEntry =
-        Array.isArray(runtimeConfig.agents?.list) &&
-        runtimeConfig.agents.list.find(
-          (entry) =>
-            entry && typeof entry.id === "string" && normalizeAgentId(entry.id) === agentId,
-        );
+      const agentList = runtimeConfig.agents?.list;
+      const agentEntry = Array.isArray(agentList)
+        ? agentList.find(
+            (entry): entry is import("../config/types.agents.js").AgentConfig =>
+              Boolean(entry) &&
+              typeof (entry as { id?: unknown }).id === "string" &&
+              normalizeAgentId((entry as { id: string }).id) === agentId,
+          )
+        : undefined;
       const baseHeartbeat = {
         ...runtimeConfig.agents?.defaults?.heartbeat,
         ...agentEntry?.heartbeat,
