@@ -303,13 +303,26 @@ export async function forceFreePortAndWait(
 /**
  * Attempt a real TCP bind to verify the port is available at the OS level.
  * Catches TIME_WAIT / kernel-level holds that lsof won't show.
+ *
+ * Resolves false for transient "address busy" conditions (EADDRINUSE,
+ * EADDRNOTAVAIL) so the caller can retry. Rejects immediately for
+ * non-retryable errors like EACCES (permission denied) so the caller
+ * surfaces them without spinning through the retry loop.
  */
 export function probePortFree(port: number, host = "0.0.0.0"): Promise<boolean> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const srv = createServer();
     srv.unref();
-    srv.once("error", () => {
-      resolve(false);
+    srv.once("error", (err: NodeJS.ErrnoException) => {
+      srv.close();
+      if (err.code === "EADDRINUSE" || err.code === "EADDRNOTAVAIL") {
+        // Port is busy or address transiently unavailable — caller should retry.
+        resolve(false);
+      } else {
+        // Non-retryable error (e.g. EACCES: bind to privileged port as non-root).
+        // Reject so the caller surfaces this immediately rather than spinning.
+        reject(err);
+      }
     });
     srv.listen(port, host, () => {
       srv.close(() => resolve(true));
