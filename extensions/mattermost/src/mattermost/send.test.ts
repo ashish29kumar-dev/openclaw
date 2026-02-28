@@ -52,11 +52,11 @@ vi.mock("./client.js", () => {
   return {
     normalizeMattermostBaseUrl: (u: string) => u,
     createMattermostClient: () => ({ request: requestMock }),
-    fetchMattermostMe: (...args: any[]) => fetchMeMock(...args),
-    fetchMattermostUser: (...args: any[]) => fetchUserMock(...args),
+    fetchMattermostMe: (...args: any[]) => (fetchMeMock as any)(...args),
+    fetchMattermostUser: (...args: any[]) => (fetchUserMock as any)(...args),
     fetchMattermostUserByUsername: vi.fn(),
-    createMattermostDirectChannel: (...args: any[]) => createDirectMock(...args),
-    createMattermostPost: (...args: any[]) => createPostMock(...args),
+    createMattermostDirectChannel: (...args: any[]) => (createDirectMock as any)(...args),
+    createMattermostPost: (...args: any[]) => (createPostMock as any)(...args),
     uploadMattermostFile: vi.fn(),
   };
 });
