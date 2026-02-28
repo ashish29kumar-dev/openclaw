@@ -2,11 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { formatSessionArchiveTimestamp } from "../config/sessions.js";
 import * as transcriptEvents from "../sessions/transcript-events.js";
 import { createToolSummaryPreviewTranscriptLines } from "./session-preview.test-helpers.js";
 import {
   archiveFileOnDisk,
   archiveSessionTranscripts,
+  cleanupArchivedSessionTranscripts,
   readFirstUserMessageFromTranscript,
   readLastMessagePreviewFromTranscript,
   readSessionMessages,
@@ -178,6 +180,67 @@ describe("readFirstUserMessageFromTranscript", () => {
 
     const result = readFirstUserMessageFromTranscript(sessionId, storePath);
     expect(result).toBe("Second message");
+  });
+});
+
+describe("cleanupArchivedSessionTranscripts", () => {
+  let tmpDir: string;
+  let storePath: string;
+
+  registerTempSessionStore("openclaw-cleanup-archive-test-", (nextTmpDir, nextStorePath) => {
+    tmpDir = nextTmpDir;
+    storePath = nextStorePath;
+  });
+
+  beforeAll(() => {
+    vi.stubEnv("OPENCLAW_HOME", tmpDir);
+  });
+
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("emits transcript updates when removing expired reset archives", async () => {
+    const emitSpy = vi.spyOn(transcriptEvents, "emitSessionTranscriptUpdate");
+    const now = Date.now();
+    const resetName = `cleanup-reset.jsonl.reset.${formatSessionArchiveTimestamp(now - 10_000)}`;
+    const resetPath = path.join(tmpDir, resetName);
+    fs.writeFileSync(resetPath, '{"type":"session"}\n', "utf-8");
+
+    const result = await cleanupArchivedSessionTranscripts({
+      directories: [tmpDir, path.dirname(storePath)],
+      olderThanMs: 1_000,
+      reason: "reset",
+      nowMs: now,
+    });
+
+    expect(result.removed).toBe(1);
+    expect(fs.existsSync(resetPath)).toBe(false);
+    expect(emitSpy).toHaveBeenCalledTimes(1);
+    expect(emitSpy).toHaveBeenCalledWith(resetPath);
+  });
+
+  test("does not emit transcript updates when removing deleted archives", async () => {
+    const emitSpy = vi.spyOn(transcriptEvents, "emitSessionTranscriptUpdate");
+    const now = Date.now();
+    const deletedName = `cleanup-deleted.jsonl.deleted.${formatSessionArchiveTimestamp(now - 10_000)}`;
+    const deletedPath = path.join(tmpDir, deletedName);
+    fs.writeFileSync(deletedPath, '{"type":"session"}\n', "utf-8");
+
+    const result = await cleanupArchivedSessionTranscripts({
+      directories: [tmpDir],
+      olderThanMs: 1_000,
+      reason: "deleted",
+      nowMs: now,
+    });
+
+    expect(result.removed).toBe(1);
+    expect(fs.existsSync(deletedPath)).toBe(false);
+    expect(emitSpy).not.toHaveBeenCalled();
   });
 });
 

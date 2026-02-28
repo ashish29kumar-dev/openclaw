@@ -263,6 +263,9 @@ export async function cleanupArchivedSessionTranscripts(opts: {
       }
       await fs.promises.rm(fullPath).catch(() => undefined);
       removed += 1;
+      if (reason === "reset") {
+        emitSessionTranscriptUpdate(fullPath);
+      }
     }
   }
 
