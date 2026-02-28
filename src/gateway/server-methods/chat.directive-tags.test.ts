@@ -87,6 +87,7 @@ vi.mock("../chat-attachments.js", () => ({
       mediaTypes: [],
     };
   }),
+  cleanupPersistedWebchatUploads: vi.fn(async () => {}),
 }));
 
 const { chatHandlers } = await import("./chat.js");
