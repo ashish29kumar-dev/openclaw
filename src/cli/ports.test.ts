@@ -39,9 +39,9 @@ describe("probePortFree", () => {
     await expect(probePortFree(9999, "127.0.0.1")).resolves.toBe(false);
   });
 
-  it("resolves false (not rejects) when bind returns EADDRNOTAVAIL", async () => {
+  it("rejects immediately for EADDRNOTAVAIL (non-retryable: host address not on any interface)", async () => {
     mockCreateServer.mockReturnValue(makeErrServer("EADDRNOTAVAIL"));
-    await expect(probePortFree(9999, "127.0.0.1")).resolves.toBe(false);
+    await expect(probePortFree(9999, "192.0.2.1")).rejects.toMatchObject({ code: "EADDRNOTAVAIL" });
   });
 
   it("rejects immediately for EACCES (non-retryable bind error)", async () => {
@@ -55,21 +55,29 @@ describe("probePortFree", () => {
   });
 
   it("resolves true when the port is free", async () => {
-    // Use the real net.createServer via vi.importActual for a real bind test.
-    const realNet = await vi.importActual<typeof import("node:net")>("node:net");
-    const realServer = realNet.createServer();
-    const port = await new Promise<number>((resolve) =>
-      realServer.listen(0, "127.0.0.1", () => {
-        const addr = realServer.address() as net.AddressInfo;
-        resolve(addr.port);
-      }),
-    );
-    await new Promise<void>((resolve) => realServer.close(() => resolve()));
+    // Mock a successful bind: the "listening" event fires immediately without
+    // acquiring a real socket, making this deterministic and avoiding TOCTOU races.
+    // (A real-socket approach would bind to :0, release, then reprobe — the OS can
+    // reassign the ephemeral port in between, causing a flaky EADDRINUSE failure.)
+    const fakeServer = new EventEmitter() as unknown as net.Server;
+    (fakeServer as unknown as { close: (cb?: () => void) => net.Server }).close = (
+      cb?: () => void,
+    ) => {
+      cb?.();
+      return fakeServer;
+    };
+    (fakeServer as unknown as { unref: () => net.Server }).unref = () => fakeServer;
+    (fakeServer as unknown as { listen: (...args: unknown[]) => net.Server }).listen = (
+      ..._args: unknown[]
+    ) => {
+      // Simulate a successful bind by firing the "listening" callback.
+      const callback = _args.find((a) => typeof a === "function") as (() => void) | undefined;
+      setImmediate(() => callback?.());
+      return fakeServer;
+    };
+    mockCreateServer.mockReturnValue(fakeServer);
 
-    // Set mock to use real implementation for this test.
-    mockCreateServer.mockImplementation(() => realNet.createServer());
-
-    const result = await probePortFree(port, "127.0.0.1");
+    const result = await probePortFree(9999, "127.0.0.1");
     expect(result).toBe(true);
   });
 });

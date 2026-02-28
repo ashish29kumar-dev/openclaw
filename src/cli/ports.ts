@@ -304,10 +304,14 @@ export async function forceFreePortAndWait(
  * Attempt a real TCP bind to verify the port is available at the OS level.
  * Catches TIME_WAIT / kernel-level holds that lsof won't show.
  *
- * Resolves false for transient "address busy" conditions (EADDRINUSE,
- * EADDRNOTAVAIL) so the caller can retry. Rejects immediately for
- * non-retryable errors like EACCES (permission denied) so the caller
- * surfaces them without spinning through the retry loop.
+ * Resolves false only for EADDRINUSE — a genuinely transient condition
+ * (port still in TIME_WAIT after a --force kill) that the caller should retry.
+ *
+ * All other errors are non-retryable and are rejected immediately:
+ * - EADDRNOTAVAIL: the host address doesn't exist on any local interface
+ *   (hard misconfiguration, not a transient kernel hold).
+ * - EACCES: bind to a privileged port as non-root.
+ * - EINVAL, etc.: other unrecoverable OS errors.
  */
 export function probePortFree(port: number, host = "0.0.0.0"): Promise<boolean> {
   return new Promise((resolve, reject) => {
@@ -315,12 +319,12 @@ export function probePortFree(port: number, host = "0.0.0.0"): Promise<boolean> 
     srv.unref();
     srv.once("error", (err: NodeJS.ErrnoException) => {
       srv.close();
-      if (err.code === "EADDRINUSE" || err.code === "EADDRNOTAVAIL") {
-        // Port is busy or address transiently unavailable — caller should retry.
+      if (err.code === "EADDRINUSE") {
+        // Genuinely transient — port still in use or TIME_WAIT after a --force kill.
         resolve(false);
       } else {
-        // Non-retryable error (e.g. EACCES: bind to privileged port as non-root).
-        // Reject so the caller surfaces this immediately rather than spinning.
+        // Non-retryable: EADDRNOTAVAIL (bad host address), EACCES (privileged port),
+        // EINVAL, and any other OS errors. Surface immediately; no retry loop.
         reject(err);
       }
     });
