@@ -24,15 +24,25 @@ export function isSilentReplyPrefixText(
   if (!text) {
     return false;
   }
-  const normalized = text.trimStart().toUpperCase();
-  if (!normalized) {
+  const trimmed = text.trimStart();
+  if (!trimmed) {
     return false;
   }
-  if (!normalized.includes("_")) {
+  // Only allow all-caps (with underscores) so we don't false-positive on
+  // normal words like "no" or "not". Check the original (not uppercased)
+  // text so that mixed-case like "No" is rejected.
+  if (/[^A-Z_]/.test(trimmed)) {
     return false;
   }
-  if (/[^A-Z_]/.test(normalized)) {
+  const normalized = trimmed.toUpperCase();
+  const upperToken = token.toUpperCase();
+  if (!upperToken.startsWith(normalized)) {
     return false;
   }
-  return token.toUpperCase().startsWith(normalized);
+  // Require at least the first word of the token (up to the first underscore)
+  // to avoid false-positives on single-letter prefixes like "N" while still
+  // catching "NO" (the first word of "NO_REPLY") which leaks into Slack streams.
+  const firstWordEnd = upperToken.indexOf("_");
+  const minLen = firstWordEnd > 0 ? firstWordEnd : upperToken.length;
+  return normalized.length >= minLen;
 }
