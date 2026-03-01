@@ -83,16 +83,43 @@ export function resolveFeishuCredentials(cfg?: FeishuConfig): {
   verificationToken?: string;
   domain: FeishuDomain;
 } | null {
-  const appId = cfg?.appId?.trim();
-  const appSecret = cfg?.appSecret?.trim();
+  const normalizeString = (value: unknown): string | undefined => {
+    if (typeof value !== "string") {
+      return undefined;
+    }
+    const trimmed = value.trim();
+    return trimmed ? trimmed : undefined;
+  };
+
+  const resolveSecretLike = (value: unknown): string | undefined => {
+    const asString = normalizeString(value);
+    if (asString) {
+      return asString;
+    }
+
+    // SecretRef support (env only in this sync path)
+    if (typeof value === "object" && value !== null) {
+      const rec = value as Record<string, unknown>;
+      const source = normalizeString(rec.source)?.toLowerCase();
+      const id = normalizeString(rec.id);
+      if (source === "env" && id) {
+        return normalizeString(process.env[id]);
+      }
+    }
+
+    return undefined;
+  };
+
+  const appId = resolveSecretLike(cfg?.appId);
+  const appSecret = resolveSecretLike(cfg?.appSecret);
   if (!appId || !appSecret) {
     return null;
   }
   return {
     appId,
     appSecret,
-    encryptKey: cfg?.encryptKey?.trim() || undefined,
-    verificationToken: cfg?.verificationToken?.trim() || undefined,
+    encryptKey: normalizeString(cfg?.encryptKey),
+    verificationToken: normalizeString(cfg?.verificationToken),
     domain: cfg?.domain ?? "feishu",
   };
 }
@@ -124,7 +151,10 @@ export function resolveFeishuAccount(params: {
     accountId,
     enabled,
     configured: Boolean(creds),
-    name: (merged as FeishuAccountConfig).name?.trim() || undefined,
+    name:
+      typeof (merged as FeishuAccountConfig).name === "string"
+        ? (merged as FeishuAccountConfig).name.trim() || undefined
+        : undefined,
     appId: creds?.appId,
     appSecret: creds?.appSecret,
     encryptKey: creds?.encryptKey,
