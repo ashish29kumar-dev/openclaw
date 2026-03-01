@@ -21,12 +21,23 @@ function getExtensionDirs(): string[] {
     .map((entry) => entry.name);
 }
 
-function dirImportsPackage(dir: string, packageName: string): boolean {
+const MAX_DEPTH = 10;
+const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".git", "coverage"]);
+
+function dirImportsPackage(dir: string, packageName: string, depth = 0): boolean {
+  if (depth > MAX_DEPTH) {
+    return false;
+  }
+
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   for (const entry of entries) {
+    if (entry.isDirectory() && SKIP_DIRS.has(entry.name)) {
+      continue;
+    }
+
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (dirImportsPackage(fullPath, packageName)) {
+      if (dirImportsPackage(fullPath, packageName, depth + 1)) {
         return true;
       }
     } else if (entry.isFile() && entry.name.endsWith(".ts")) {
