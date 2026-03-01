@@ -89,7 +89,13 @@ export function resolvePathWithinRoot(params: {
   // Resolve symlinks (e.g. macOS /tmp -> /private/tmp) so the containment check
   // compares canonical paths rather than symlink aliases.
   const realRoot = tryRealpathSync(root);
-  const realResolved = tryRealpathSync(resolved);
+  // When the target doesn't exist yet, realpathSync fails and returns the
+  // unresolved path. Instead, resolve the parent directory (which must exist)
+  // and join with the basename so symlinks in the root are always resolved.
+  const parentDir = path.dirname(resolved);
+  const filename = path.basename(resolved);
+  const realParent = tryRealpathSync(parentDir);
+  const realResolved = path.join(realParent, filename);
   const rel = path.relative(realRoot, realResolved);
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
     return { ok: false, error: `Invalid path: must stay within ${params.scopeLabel}` };
