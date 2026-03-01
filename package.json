@@ -1,4 +1,38 @@
 {
+  "name": "linkclawcn",
+  "version": "2026.2.27",
+  "description": "LinkClawCN - 多通道 AI 网关与个人助手",
+  "keywords": [],
+  "homepage": "https://github.com/gzxh-ll/linkclawcn#readme",
+  "bugs": {
+    "url": "https://github.com/gzxh-ll/linkclawcn/issues"
+  },
+  "license": "MIT",
+  "author": "",
+  "repository": {
+    "type": "git",
+    {
+  "name": "linkclawcn",
+  "version": "2026.2.27",
+  "description": "LinkClawCN - 多通道 AI 网关与个人助手",
+  "keywords": [],
+  "homepage": "https://github.com/gzxh-ll/linkclawcn#readme",
+  "bugs": {
+    "url": "https://github.com/gzxh-ll/linkclawcn/issues"
+  },
+  "license": "MIT",
+  "author": "",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gzxh-ll/linkclawcn.git"
+  },
+  "bin": {
+    "linkclawcn": "openclaw.mjs"
+  },
+  },
+  "bin": {
+    "linkclawcn": "openclaw.mjs"
+  },
   "name": "openclaw",
   "version": "2026.2.27",
   "description": "Multi-channel AI gateway with extensible messaging integrations",
@@ -218,10 +252,12 @@
     "@types/ws": "^8.18.1",
     "@typescript/native-preview": "7.0.0-dev.20260225.1",
     "@vitest/coverage-v8": "^4.0.18",
+    "jimp": "^1.6.0",
     "lit": "^3.3.2",
     "oxfmt": "0.35.0",
     "oxlint": "^1.50.0",
     "oxlint-tsgolint": "^0.15.0",
+    "png-to-ico": "^3.0.1",
     "signal-utils": "0.21.1",
     "tsdown": "^0.20.3",
     "tsx": "^4.21.0",

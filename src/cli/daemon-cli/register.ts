@@ -4,16 +4,39 @@ import { theme } from "../../terminal/theme.js";
 import { addGatewayServiceCommands } from "./register-service-commands.js";
 
 export function registerDaemonCli(program: Command) {
-  const daemon = program
-    .command("daemon")
-    .description("Manage the Gateway service (launchd/systemd/schtasks)")
-    .addHelpText(
-      "after",
-      () =>
-        `\n${theme.muted("Docs:")} ${formatDocsLink("/cli/gateway", "docs.openclaw.ai/cli/gateway")}\n`,
-    );
+	// Original 'daemon' command - continues to work
+	const daemon = program
+		.command("daemon")
+		.description("Manage the Gateway service (launchd/systemd/schtasks)")
+		.addHelpText(
+			"after",
+			() =>
+				`\n${theme.muted("Tip:")} Use ${theme.command("'service'")} command on Windows for native SCM support.\n` +
+				`${theme.muted("Docs:")} ${formatDocsLink("/cli/gateway", "docs.openclaw.ai/cli/gateway")}\n`,
+		);
 
-  addGatewayServiceCommands(daemon, {
-    statusDescription: "Show service install status + probe the Gateway",
-  });
+	addGatewayServiceCommands(daemon, {
+		statusDescription: "Show service install status + probe the Gateway",
+	});
+}
+
+/**
+ * Register the 'service' command group - Windows native, cross-platform consistent
+ * Reuses the same implementation as daemon command
+ */
+export function registerServiceCli(program: Command) {
+	const service = program
+		.command("service")
+		.description(
+			"Manage the Gateway service (Windows SCM/WinSW/macOS launchd/Linux systemd)",
+		)
+		.addHelpText(
+			"after",
+			() =>
+				`\n${theme.muted("Docs:")} ${formatDocsLink("/cli/gateway", "docs.openclaw.ai/cli/gateway")}\n`,
+		);
+
+	addGatewayServiceCommands(service, {
+		statusDescription: "Show service install status + probe the Gateway",
+	});
 }
