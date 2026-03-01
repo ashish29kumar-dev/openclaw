@@ -69,9 +69,11 @@ describe("model-selection", () => {
       });
     });
 
-    it("auto-remaps gpt-5.3-codex to openai-codex when provider is inferred", () => {
+    it("preserves explicit openai provider for codex models when passed as separate argument (#22819)", () => {
+      // When "openai" is passed as a separate defaultProvider argument it is treated as
+      // explicit (same as slash notation), so the openai -> openai-codex auto-remap is skipped.
       expect(parseModelRef("gpt-5.3-codex", "openai")).toEqual({
-        provider: "openai-codex",
+        provider: "openai",
         model: "gpt-5.3-codex",
       });
     });

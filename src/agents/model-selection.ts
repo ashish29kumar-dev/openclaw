@@ -176,9 +176,12 @@ export function parseModelRef(
   }
   const slash = trimmed.indexOf("/");
   if (slash === -1) {
-    // When the caller explicitly supplies a provider (e.g. stored session overrides),
-    // forward providerExplicit so normalizeModelRef skips auto-remapping (#22819).
-    return normalizeModelRef(defaultProvider, trimmed, options);
+    // When the caller supplies a non-default provider as a separate argument it is
+    // semantically equivalent to slash notation and should also skip the
+    // openai -> openai-codex auto-remap (#22819).  Only keep the remap for
+    // the true system-default provider where the provider was genuinely inferred.
+    const providerExplicit = options?.providerExplicit ?? (defaultProvider !== DEFAULT_PROVIDER);
+    return normalizeModelRef(defaultProvider, trimmed, { ...options, providerExplicit });
   }
   const providerRaw = trimmed.slice(0, slash).trim();
   const model = trimmed.slice(slash + 1).trim();

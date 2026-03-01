@@ -10,7 +10,6 @@ import { isNotFoundPathError, isPathInside, isSymlinkOpenError } from "./path-gu
 export type SafeOpenErrorCode =
   | "invalid-path"
   | "not-found"
-  | "outside-workspace"
   | "symlink"
   | "not-file"
   | "path-mismatch"
@@ -121,7 +120,7 @@ export async function openFileWithinRoot(params: {
   const rootWithSep = ensureTrailingSep(rootReal);
   const resolved = path.resolve(rootWithSep, params.relativePath);
   if (!isPathInside(rootWithSep, resolved)) {
-    throw new SafeOpenError("outside-workspace", "file is outside workspace root");
+    throw new SafeOpenError("invalid-path", "path escapes root");
   }
 
   let opened: SafeOpenResult;
@@ -146,7 +145,7 @@ export async function openFileWithinRoot(params: {
 
   if (!isPathInside(rootWithSep, opened.realPath)) {
     await opened.handle.close().catch(() => {});
-    throw new SafeOpenError("outside-workspace", "file is outside workspace root");
+    throw new SafeOpenError("invalid-path", "path escapes root");
   }
 
   return opened;
@@ -190,7 +189,7 @@ export async function writeFileWithinRoot(params: {
   const rootWithSep = ensureTrailingSep(rootReal);
   const resolved = path.resolve(rootWithSep, params.relativePath);
   if (!isPathInside(rootWithSep, resolved)) {
-    throw new SafeOpenError("outside-workspace", "file is outside workspace root");
+    throw new SafeOpenError("invalid-path", "path escapes root");
   }
   try {
     await assertNoPathAliasEscape({
@@ -209,7 +208,7 @@ export async function writeFileWithinRoot(params: {
   try {
     const resolvedRealPath = await fs.realpath(resolved);
     if (!isPathInside(rootWithSep, resolvedRealPath)) {
-      throw new SafeOpenError("outside-workspace", "file is outside workspace root");
+      throw new SafeOpenError("invalid-path", "path escapes root");
     }
     ioPath = resolvedRealPath;
   } catch (err) {
@@ -255,7 +254,7 @@ export async function writeFileWithinRoot(params: {
       throw new SafeOpenError("invalid-path", "hardlinked path not allowed");
     }
     if (!isPathInside(rootWithSep, realPath)) {
-      throw new SafeOpenError("outside-workspace", "file is outside workspace root");
+      throw new SafeOpenError("invalid-path", "path escapes root");
     }
 
     if (typeof params.data === "string") {
