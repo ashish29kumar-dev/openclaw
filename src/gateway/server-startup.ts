@@ -14,7 +14,7 @@ import type { loadConfig } from "../config/config.js";
 import { resolveStateDir } from "../config/paths.js";
 import { emitGatewayStartup } from "../hooks/dispatch-unified.js";
 import { startGmailWatcherWithLogs } from "../hooks/gmail-watcher-lifecycle.js";
-import { clearAllHooks } from "../hooks/hook-registry.js";
+import { clearHooksBySource } from "../hooks/hook-registry.js";
 import { loadInternalHooks } from "../hooks/loader.js";
 import { isTruthyEnvValue } from "../infra/env.js";
 import type { loadOpenClawPlugins } from "../plugins/loader.js";
@@ -107,12 +107,10 @@ export async function startGatewaySidecars(params: {
 
   // Load internal hook handlers from configuration and directory discovery.
   try {
-    // Clear ALL hooks (including plugin source) to prevent stale/duplicate
-    // handlers after in-process restart (SIGUSR1). This matches the original
-    // behavior (handlers.clear()) — plugin hooks from api.registerHook() are
-    // re-registered when loadGatewayPlugins() runs at the start of each
-    // gateway iteration. Typed hooks on HookRunner are unaffected.
-    clearAllHooks();
+    // Clear file-discovered hooks but preserve plugin-registered hooks.
+    // Plugin-source hooks are cleared separately before loadGatewayPlugins()
+    // in server.impl.ts to avoid duplicates on SIGUSR1 restart.
+    clearHooksBySource(["bundled", "workspace", "managed", "config"]);
     const loadedCount = await loadInternalHooks(params.cfg, params.defaultWorkspaceDir);
     if (loadedCount > 0) {
       params.logHooks.info(

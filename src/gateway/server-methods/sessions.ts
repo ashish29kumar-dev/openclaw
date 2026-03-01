@@ -447,43 +447,46 @@ export const sessionsHandlers: GatewayRequestHandlers = {
     );
     await triggerInternalHook(hookEvent);
 
-    // Fire before_reset plugin hook so plugins can extract memories before
-    // session history is lost. Previously this only fired from the /new /reset
-    // command path (commands-core.ts) but not from the gateway RPC path (#22790).
+    // Fire before_reset plugin hook (fire-and-forget) so plugins can extract
+    // memories before session history is lost. Previously this only fired from
+    // the /new /reset command path (commands-core.ts) but not from the gateway
+    // RPC path (#22790). Fire-and-forget matches commands-core.ts behavior.
     const hookRunner = getGlobalHookRunner();
     if (hookRunner?.hasHooks("before_reset")) {
-      try {
-        const sessionFile = entry?.sessionFile;
-        const messages: unknown[] = [];
-        if (sessionFile) {
-          const content = await readFile(sessionFile, "utf-8");
-          for (const line of content.split("\n")) {
-            if (!line.trim()) {
-              continue;
-            }
-            try {
-              const parsed = JSON.parse(line);
-              if (parsed.type === "message" && parsed.message) {
-                messages.push(parsed.message);
+      const sessionFile = entry?.sessionFile;
+      void (async () => {
+        try {
+          const messages: unknown[] = [];
+          if (sessionFile) {
+            const content = await readFile(sessionFile, "utf-8");
+            for (const line of content.split("\n")) {
+              if (!line.trim()) {
+                continue;
               }
-            } catch {
-              // skip malformed lines
+              try {
+                const parsed = JSON.parse(line);
+                if (parsed.type === "message" && parsed.message) {
+                  messages.push(parsed.message);
+                }
+              } catch {
+                // skip malformed lines
+              }
             }
           }
+          const agentId = target.agentId ?? "main";
+          await hookRunner.runBeforeReset(
+            { sessionFile, messages, reason: commandReason },
+            {
+              agentId,
+              sessionKey: target.canonicalKey ?? key,
+              sessionId: entry?.sessionId,
+              workspaceDir: resolveAgentWorkspaceDir(cfg, agentId),
+            },
+          );
+        } catch (err) {
+          logVerbose(`sessions.reset: before_reset hook failed: ${String(err)}`);
         }
-        const agentId = target.agentId ?? "main";
-        await hookRunner.runBeforeReset(
-          { sessionFile, messages, reason: commandReason },
-          {
-            agentId,
-            sessionKey: target.canonicalKey ?? key,
-            sessionId: entry?.sessionId,
-            workspaceDir: resolveAgentWorkspaceDir(cfg, agentId),
-          },
-        );
-      } catch (err) {
-        logVerbose(`sessions.reset: before_reset hook failed: ${String(err)}`);
-      }
+      })();
     }
 
     const sessionId = entry?.sessionId;
