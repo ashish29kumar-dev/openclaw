@@ -106,8 +106,6 @@ describe("MigrationService.getEnv", () => {
     const env = { MOLTBOT_GATEWAY_TOKEN: "ancient-token" };
 
     expect(MigrationService.getEnv("GATEWAY_TOKEN", env)).toBe("ancient-token");
-    expect(logWarnMock).toHaveBeenCalledWith(
-      expect.stringContaining("MOLTBOT_GATEWAY_TOKEN"),
-    );
+    expect(logWarnMock).toHaveBeenCalledWith(expect.stringContaining("MOLTBOT_GATEWAY_TOKEN"));
   });
 });
