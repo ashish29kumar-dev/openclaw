@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { readFile } from "node:fs/promises";
 import { getAcpSessionManager } from "../../acp/control-plane/manager.js";
-import { resolveDefaultAgentId } from "../../agents/agent-scope.js";
+import { resolveAgentWorkspaceDir, resolveDefaultAgentId } from "../../agents/agent-scope.js";
 import { clearBootstrapSnapshot } from "../../agents/bootstrap-cache.js";
 import { abortEmbeddedPiRun, waitForEmbeddedPiRunEnd } from "../../agents/pi-embedded.js";
 import { stopSubagentsForRequester } from "../../auto-reply/reply/abort.js";
@@ -445,6 +446,46 @@ export const sessionsHandlers: GatewayRequestHandlers = {
       },
     );
     await triggerInternalHook(hookEvent);
+
+    // Fire before_reset plugin hook so plugins can extract memories before
+    // session history is lost. Previously this only fired from the /new /reset
+    // command path (commands-core.ts) but not from the gateway RPC path (#22790).
+    const hookRunner = getGlobalHookRunner();
+    if (hookRunner?.hasHooks("before_reset")) {
+      try {
+        const sessionFile = entry?.sessionFile;
+        const messages: unknown[] = [];
+        if (sessionFile) {
+          const content = await readFile(sessionFile, "utf-8");
+          for (const line of content.split("\n")) {
+            if (!line.trim()) {
+              continue;
+            }
+            try {
+              const parsed = JSON.parse(line);
+              if (parsed.type === "message" && parsed.message) {
+                messages.push(parsed.message);
+              }
+            } catch {
+              // skip malformed lines
+            }
+          }
+        }
+        const agentId = target.agentId ?? "main";
+        await hookRunner.runBeforeReset(
+          { sessionFile, messages, reason: commandReason },
+          {
+            agentId,
+            sessionKey: target.canonicalKey ?? key,
+            sessionId: entry?.sessionId,
+            workspaceDir: resolveAgentWorkspaceDir(cfg, agentId),
+          },
+        );
+      } catch (err) {
+        logVerbose(`sessions.reset: before_reset hook failed: ${String(err)}`);
+      }
+    }
+
     const sessionId = entry?.sessionId;
     const cleanupError = await ensureSessionRuntimeCleanup({ cfg, key, target, sessionId });
     if (cleanupError) {
