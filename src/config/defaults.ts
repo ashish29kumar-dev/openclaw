@@ -531,6 +531,26 @@ export function applyCompactionDefaults(cfg: OpenClawConfig): OpenClawConfig {
   };
 }
 
+/**
+ * Canonical config defaults pipeline. Single source of truth for all default values.
+ * All code paths that need a fully-defaulted config MUST use this function.
+ * Do not manually chain individual apply*Defaults functions — use this instead.
+ *
+ * @see src/config/io.ts — loadConfig() and readConfigFileSnapshot() call this.
+ * @see src/config/validation.ts — validateConfigObject() calls this.
+ */
+export function applyAllConfigDefaults(cfg: OpenClawConfig): OpenClawConfig {
+  return applyTalkConfigNormalization(
+    applyModelDefaults(
+      applyCompactionDefaults(
+        applyContextPruningDefaults(
+          applyAgentDefaults(applySessionDefaults(applyLoggingDefaults(applyMessageDefaults(cfg)))),
+        ),
+      ),
+    ),
+  );
+}
+
 export function resetSessionDefaultsWarningForTests() {
   defaultWarnState = { warned: false };
 }
