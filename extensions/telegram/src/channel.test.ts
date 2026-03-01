@@ -249,6 +249,27 @@ describe("telegramPlugin.outbound.sendPayload", () => {
     );
   });
 
+  it("forwards silent flag to sendMessageTelegram", async () => {
+    const sendMessageTelegram = vi.fn(async () => ({ messageId: "tg-s1" }));
+    setTelegramRuntime({
+      channel: { telegram: { sendMessageTelegram } },
+    } as unknown as PluginRuntime);
+
+    await telegramPlugin.outbound!.sendPayload!({
+      cfg: createCfg(),
+      to: "99999",
+      text: "silent approval",
+      payload: { text: "silent approval", channelData: { telegram: { buttons: [] } } },
+      silent: true,
+    });
+
+    expect(sendMessageTelegram).toHaveBeenCalledWith(
+      "99999",
+      "silent approval",
+      expect.objectContaining({ silent: true }),
+    );
+  });
+
   it("sends without buttons when channelData is absent", async () => {
     const sendMessageTelegram = vi.fn(async () => ({ messageId: "tg-payload-plain" }));
     setTelegramRuntime({

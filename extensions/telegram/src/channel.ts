@@ -359,7 +359,16 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
       });
       return { channel: "telegram", ...result };
     },
-    sendPayload: async ({ to, payload, mediaLocalRoots, accountId, deps, replyToId, threadId }) => {
+    sendPayload: async ({
+      to,
+      payload,
+      mediaLocalRoots,
+      accountId,
+      deps,
+      replyToId,
+      threadId,
+      silent,
+    }) => {
       const send = deps?.sendTelegram ?? getTelegramRuntime().channel.telegram.sendMessageTelegram;
       const replyToMessageId = parseTelegramReplyToMessageId(replyToId);
       const messageThreadId = parseTelegramThreadId(threadId);
@@ -384,6 +393,7 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
           buttons: telegramData?.buttons,
           quoteText,
           mediaLocalRoots,
+          silent: silent ?? undefined,
         });
         return { channel: "telegram", ...result };
       }
@@ -400,6 +410,7 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
           accountId: accountId ?? undefined,
           mediaUrl,
           mediaLocalRoots,
+          silent: silent ?? undefined,
           ...(isFirst ? { buttons: telegramData?.buttons, quoteText } : {}),
         });
       }
