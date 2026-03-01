@@ -642,7 +642,7 @@ export function registerSlackInteractionEvents(params: {
             user: userId !== "unknown" ? userId : undefined,
             channel: channelId,
             text: `Slack interaction: ${JSON.stringify(eventPayload)}`,
-            ts: messageTs ?? String(Date.now() / 1000),
+            ts: String(Date.now() / 1000),
             thread_ts: threadTs ?? messageTs,
           },
           { source: "block_action", wasMentioned: true },
