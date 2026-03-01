@@ -127,13 +127,6 @@ if (
       process.exit(2);
     }
 
-    // Always clear inherited service vars before running the CLI command.
-    delete process.env.OPENCLAW_LAUNCHD_LABEL;
-    delete process.env.OPENCLAW_SYSTEMD_UNIT;
-    delete process.env.OPENCLAW_SERVICE_VERSION;
-    delete process.env.OPENCLAW_SERVICE_KIND;
-    delete process.env.OPENCLAW_SERVICE_MARKER;
-
     const effectiveProfile = resolveEffectiveCliProfile({
       parsedProfile: parsed.profile,
       envProfile: process.env.OPENCLAW_PROFILE,
