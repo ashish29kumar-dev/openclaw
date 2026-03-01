@@ -31,6 +31,11 @@ export function normalizeMattermostMessagingTarget(raw: string): string | undefi
 
   // Unprefixed opaque ids are ambiguous (userId vs channelId). Keep them raw so
   // the send logic can resolve them (user-first) with API access.
+  // Note: this means the canonical form returned here differs from an explicitly
+  // prefixed "channel:ID" for the same id — an acceptable trade-off since
+  // user-first DM resolution (send.ts) requires the raw form to detect ambiguity.
+  // If this causes false cross-context mismatches in policy checks, callers should
+  // strip the "channel:" prefix before comparing against bare opaque IDs.
   if (/^[a-z0-9]{8,}$/i.test(trimmed)) {
     return trimmed;
   }
