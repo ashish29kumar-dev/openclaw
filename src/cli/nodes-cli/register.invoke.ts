@@ -377,13 +377,23 @@ export function registerNodesInvokeCommands(nodes: Command) {
           const cfg = loadConfig();
           const agentId = opts.agent?.trim() || resolveDefaultAgentId(cfg);
           const execDefaults = resolveExecDefaults(cfg, agentId);
-          const raw = typeof opts.raw === "string" ? opts.raw.trim() : "";
-          if (raw && Array.isArray(command) && command.length > 0) {
+          const explicitRaw = typeof opts.raw === "string" ? opts.raw.trim() : "";
+          if (explicitRaw && Array.isArray(command) && command.length > 0) {
             throw new Error("use --raw or argv, not both");
           }
-          if (!raw && (!Array.isArray(command) || command.length === 0)) {
+          if (!explicitRaw && (!Array.isArray(command) || command.length === 0)) {
             throw new Error("command required");
           }
+
+          // Do NOT auto-convert positional argv to a raw shell string.
+          // Joining with command.join(" ") loses argument boundaries (spaces,
+          // shell metacharacters, empty args are re-tokenized by the shell).
+          // More critically, shell-wrapper invocations (sh -lc / cmd.exe /c)
+          // are explicitly blocked in allowlist mode (shellWrapperInvocation
+          // forces allowlistSatisfied=false in exec-policy.ts), which breaks
+          // unattended ask=off runs. Pass argv directly; callers that need a
+          // login shell should use --raw explicitly.
+          const raw = explicitRaw;
 
           const nodeQuery = String(opts.node ?? "").trim() || execDefaults?.node?.trim() || "";
           if (!nodeQuery) {
