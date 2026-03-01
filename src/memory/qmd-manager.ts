@@ -1136,7 +1136,7 @@ export class QmdMemoryManager implements MemorySearchManager {
     });
   }
 
-  private runQmd(args: string[], opts?: { timeoutMs?: number; discardOutput?: boolean }) {
+  private async runQmd(args: string[], opts?: { timeoutMs?: number; discardOutput?: boolean }) {
     // Subprocess spawning consolidated into runSubprocess() — use that for new commands.
     return this.runSubprocess({
       command: this.qmd.command,
@@ -1181,7 +1181,7 @@ export class QmdMemoryManager implements MemorySearchManager {
     await g.__openclawMcporterDaemonStart;
   }
 
-  private runMcporter(args: string[], opts?: { timeoutMs?: number }) {
+  private async runMcporter(args: string[], opts?: { timeoutMs?: number }) {
     // Subprocess spawning consolidated into runSubprocess() — use that for new commands.
     return this.runSubprocess({
       command: "mcporter",
