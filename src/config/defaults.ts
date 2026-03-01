@@ -531,6 +531,42 @@ export function applyCompactionDefaults(cfg: OpenClawConfig): OpenClawConfig {
   };
 }
 
+/**
+ * Canonical config defaults pipeline — single source of truth.
+ *
+ * Every code path that produces a "fully-defaulted" OpenClawConfig MUST call
+ * this function. Do NOT manually chain individual apply*Defaults functions;
+ * that is exactly how defaults-drift bugs happen (see PR #30899).
+ *
+ * ## Adding a new defaults function
+ *
+ * 1. Write your `applyFooDefaults(cfg)` function in this file.
+ * 2. Add it to the pipeline below, in the appropriate position.
+ *    That's it — all callers (loadConfig, readConfigFileSnapshot,
+ *    validateConfigObject) inherit it automatically.
+ *
+ * ## What does NOT belong here
+ *
+ * - `applyTalkApiKey`: reads env vars at call time, only needed by the
+ *   snapshot path. Callers in io.ts wrap: `applyTalkApiKey(applyAllConfigDefaults(cfg))`.
+ * - Post-pipeline transforms like `normalizeConfigPaths` and
+ *   `normalizeExecSafeBinProfilesInConfig`: path-specific, stay at call sites.
+ *
+ * @see src/config/io.ts — loadConfig() and readConfigFileSnapshot() call this.
+ * @see src/config/validation.ts — validateConfigObject() calls this.
+ */
+export function applyAllConfigDefaults(cfg: OpenClawConfig): OpenClawConfig {
+  return applyTalkConfigNormalization(
+    applyModelDefaults(
+      applyCompactionDefaults(
+        applyContextPruningDefaults(
+          applyAgentDefaults(applySessionDefaults(applyLoggingDefaults(applyMessageDefaults(cfg)))),
+        ),
+      ),
+    ),
+  );
+}
+
 export function resetSessionDefaultsWarningForTests() {
   defaultWarnState = { warned: false };
 }

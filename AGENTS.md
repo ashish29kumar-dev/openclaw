@@ -133,6 +133,7 @@
 
 ## Security & Configuration Tips
 
+- **Config defaults pipeline**: `applyAllConfigDefaults()` in `src/config/defaults.ts` is the single source of truth for all config default values. When adding a new defaults function, add it inside `applyAllConfigDefaults()` — never manually chain `apply*Defaults` calls at individual call sites in `io.ts` or `validation.ts`. The pipeline was consolidated in PR #30899 after defaults-drift caused compaction/pruning to silently fail through the snapshot path (66 files, 218 call sites). `applyTalkApiKey` is intentionally separate (reads env vars at call time); post-pipeline transforms (`normalizeConfigPaths`, `normalizeExecSafeBinProfilesInConfig`) stay at call sites.
 - Web provider stores creds at `~/.openclaw/credentials/`; rerun `openclaw login` if logged out.
 - Pi sessions live under `~/.openclaw/sessions/` by default; the base directory is not configurable.
 - Environment variables: see `~/.profile`.
