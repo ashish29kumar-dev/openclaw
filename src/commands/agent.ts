@@ -543,12 +543,18 @@ export async function agentCommand(
       cfg,
       agentId: sessionAgentId,
     });
+    // Treat a configured non-default provider as explicit so the openai->openai-codex
+    // auto-remap is skipped when the user has intentionally chosen a different provider
+    // (e.g. "openai/gpt-5.3-codex" in config for a custom OpenAI-compatible endpoint) (#22819).
+    const configuredProviderExplicit = configuredDefaultRef.provider !== DEFAULT_PROVIDER;
     const { provider: defaultProvider, model: defaultModel } = normalizeModelRef(
       configuredDefaultRef.provider,
       configuredDefaultRef.model,
+      { providerExplicit: configuredProviderExplicit },
     );
     let provider = defaultProvider;
     let model = defaultModel;
+    let providerExplicit = configuredProviderExplicit;
     const hasAllowlist = agentCfg?.models && Object.keys(agentCfg.models).length > 0;
     const hasStoredOverride = Boolean(
       sessionEntry?.modelOverride || sessionEntry?.providerOverride,
@@ -604,7 +610,9 @@ export async function agentCommand(
     const storedModelOverride = sessionEntry?.modelOverride?.trim();
     if (storedModelOverride) {
       const candidateProvider = storedProviderOverride || defaultProvider;
-      const normalizedStored = normalizeModelRef(candidateProvider, storedModelOverride);
+      const normalizedStored = normalizeModelRef(candidateProvider, storedModelOverride, {
+        providerExplicit: !!storedProviderOverride,
+      });
       const key = modelKey(normalizedStored.provider, normalizedStored.model);
       if (
         isCliProvider(normalizedStored.provider, cfg) ||
@@ -613,6 +621,7 @@ export async function agentCommand(
       ) {
         provider = normalizedStored.provider;
         model = normalizedStored.model;
+        providerExplicit = !!storedProviderOverride;
       }
     }
     if (sessionEntry) {
@@ -722,6 +731,7 @@ export async function agentCommand(
         provider,
         model,
         agentDir,
+        providerExplicit,
         fallbacksOverride: effectiveFallbacksOverride,
         run: (providerOverride, modelOverride) => {
           const isFallbackRetry = fallbackAttemptIndex > 0;
