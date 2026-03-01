@@ -95,28 +95,7 @@ compaction payload hints:
 By default, `compact_threshold` is `70%` of model `contextWindow` (or `80000`
 when unavailable).
 
-### Enable server-side compaction explicitly
-
-Use this when you want to force `context_management` injection on compatible
-Responses models (for example Azure OpenAI Responses):
-
-```json5
-{
-  agents: {
-    defaults: {
-      models: {
-        "azure-openai-responses/gpt-4o": {
-          params: {
-            responsesServerCompaction: true,
-          },
-        },
-      },
-    },
-  },
-}
-```
-
-### Enable with a custom threshold
+You can override per model:
 
 ```json5
 {
@@ -135,27 +114,7 @@ Responses models (for example Azure OpenAI Responses):
 }
 ```
 
-### Disable server-side compaction
-
-```json5
-{
-  agents: {
-    defaults: {
-      models: {
-        "openai/gpt-5": {
-          params: {
-            responsesServerCompaction: false,
-          },
-        },
-      },
-    },
-  },
-}
-```
-
-`responsesServerCompaction` only controls `context_management` injection.
-Direct OpenAI Responses models still force `store: true` unless compat sets
-`supportsStore: false`.
+Set `responsesServerCompaction: false` to disable this injection for a model.
 
 ## Notes
 

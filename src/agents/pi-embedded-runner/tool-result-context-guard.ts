@@ -200,31 +200,55 @@ function truncateToolResultToChars(msg: AgentMessage, maxChars: number): AgentMe
     return msg;
   }
 
-  const estimatedChars = estimateMessageChars(msg);
-  if (estimatedChars <= maxChars) {
-    return msg;
-  }
-
   const rawText = getToolResultText(msg);
   if (!rawText) {
+    // No text content: use weighted estimate to decide whether to replace with notice
+    // (handles image-only or details-only results whose raw text length is zero).
+    const estimatedChars = estimateMessageChars(msg);
+    if (estimatedChars <= maxChars) {
+      return msg;
+    }
     return replaceToolResultText(msg, CONTEXT_LIMIT_TRUNCATION_NOTICE);
+  }
+
+  // For text content, compare raw lengths — truncateTextToBudget operates on raw
+  // char counts, so using the raw length avoids a weighted-vs-raw mismatch that
+  // causes no-ops when the weighted estimate exceeds maxChars but the raw text
+  // is already within budget (#24872).
+  if (rawText.length <= maxChars) {
+    return msg;
   }
 
   const truncatedText = truncateTextToBudget(rawText, maxChars);
   return replaceToolResultText(msg, truncatedText);
 }
 
+/**
+ * Find the start index of the trailing run of tool-result messages at the end
+ * of the array. These are from the most recent turn and must be protected from
+ * compaction so the agent always sees its latest command outputs.
+ */
+function findTrailingToolResultBoundary(messages: AgentMessage[]): number {
+  let i = messages.length;
+  while (i > 0 && isToolResultMessage(messages[i - 1])) {
+    i--;
+  }
+  return i;
+}
+
 function compactExistingToolResultsInPlace(params: {
   messages: AgentMessage[];
   charsNeeded: number;
+  /** Messages at or after this index are protected from compaction. */
+  compactBeforeIndex: number;
 }): number {
-  const { messages, charsNeeded } = params;
+  const { messages, charsNeeded, compactBeforeIndex } = params;
   if (charsNeeded <= 0) {
     return 0;
   }
 
   let reduced = 0;
-  for (let i = 0; i < messages.length; i++) {
+  for (let i = 0; i < compactBeforeIndex; i++) {
     const msg = messages[i];
     if (!isToolResultMessage(msg)) {
       continue;
@@ -249,6 +273,56 @@ function compactExistingToolResultsInPlace(params: {
   }
 
   return reduced;
+}
+
+/**
+ * Fallback: after compacting older tool results, if context is still over budget,
+ * progressively truncate trailing tool results (largest first). We never replace them
+ * with the compaction placeholder -- the agent needs to see *something* from its
+ * latest turn -- but we shrink them so the request fits the provider context window.
+ */
+function truncateTrailingToolResultsToFitBudget(params: {
+  messages: AgentMessage[];
+  compactBeforeIndex: number;
+  contextBudgetChars: number;
+}): void {
+  const { messages, compactBeforeIndex, contextBudgetChars } = params;
+
+  // Collect indices of trailing tool results with their current sizes, largest first.
+  const trailing: Array<{ index: number; chars: number }> = [];
+  for (let i = compactBeforeIndex; i < messages.length; i++) {
+    if (isToolResultMessage(messages[i])) {
+      trailing.push({ index: i, chars: estimateMessageChars(messages[i]) });
+    }
+  }
+  trailing.sort((a, b) => b.chars - a.chars);
+
+  // The weight ratio converts estimated (weighted) chars to raw text chars.
+  // estimateMessageChars inflates tool-result text by CHARS_PER_TOKEN_ESTIMATE /
+  // TOOL_RESULT_CHARS_PER_TOKEN_ESTIMATE, so we reverse that when computing the
+  // raw-char truncation target for truncateToolResultToChars.
+  const weightToRawRatio = TOOL_RESULT_CHARS_PER_TOKEN_ESTIMATE / CHARS_PER_TOKEN_ESTIMATE;
+
+  for (const entry of trailing) {
+    const currentChars = estimateContextChars(messages);
+    if (currentChars <= contextBudgetChars) {
+      return;
+    }
+
+    const overflow = currentChars - contextBudgetChars;
+    const msg = messages[entry.index];
+    const rawTextLength = getToolResultText(msg).length;
+    // Convert the weighted overflow to raw chars, then compute the raw-char budget.
+    // truncateToolResultToChars operates on raw text length, so the target must match.
+    const rawOverflow = Math.ceil(overflow * weightToRawRatio);
+    const targetChars = Math.max(
+      CONTEXT_LIMIT_TRUNCATION_NOTICE.length * 2,
+      rawTextLength - rawOverflow,
+    );
+
+    const truncated = truncateToolResultToChars(msg, targetChars);
+    applyMessageMutationInPlace(msg, truncated);
+  }
 }
 
 function applyMessageMutationInPlace(target: AgentMessage, source: AgentMessage): void {
@@ -287,11 +361,39 @@ function enforceToolResultContextBudgetInPlace(params: {
     return;
   }
 
-  // Compact oldest tool outputs first until the context is back under budget.
+  // Protect the trailing tool results (from the most recent turn) so the agent
+  // always sees its latest command outputs. Only compact older tool results.
+  const compactBeforeIndex = findTrailingToolResultBoundary(messages);
   compactExistingToolResultsInPlace({
     messages,
     charsNeeded: currentChars - contextBudgetChars,
+    compactBeforeIndex,
   });
+
+  // Fallback: if still over budget after compacting older results (e.g. huge user
+  // message plus large trailing tool outputs), progressively truncate trailing tool
+  // results so the request fits the provider context window.
+  currentChars = estimateContextChars(messages);
+  if (currentChars > contextBudgetChars) {
+    truncateTrailingToolResultsToFitBudget({
+      messages,
+      compactBeforeIndex,
+      contextBudgetChars,
+    });
+  }
+
+  // Last resort: if truncating trailing results was still insufficient (e.g. the user
+  // message alone exceeds the budget), compact them too.  The agent loses its latest
+  // tool outputs, but this is better than sending a request the provider will reject
+  // with a context-limit error (#24872).
+  currentChars = estimateContextChars(messages);
+  if (currentChars > contextBudgetChars) {
+    compactExistingToolResultsInPlace({
+      messages,
+      charsNeeded: currentChars - contextBudgetChars,
+      compactBeforeIndex: messages.length,
+    });
+  }
 }
 
 export function installToolResultContextGuard(params: {
