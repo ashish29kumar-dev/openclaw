@@ -1,17 +1,17 @@
 import { Type } from "@sinclair/typebox";
 import type { OpenClawConfig } from "../../config/config.js";
-import type { AnyAgentTool } from "./common.js";
 import { loadConfig } from "../../config/config.js";
-import { readStringParam } from "./common.js";
-import { stringEnum } from "../schema/typebox.js";
-import { 
-  checkGrant, 
-  getSecret, 
-  getSecretDef, 
+import {
+  checkGrant,
+  getSecret,
+  getSecretDef,
   getSecretMetadata,
-  listSecrets, 
-  type SecretDefinition 
+  listSecrets,
+  type SecretDefinition,
 } from "../../secrets/index.js";
+import { stringEnum } from "../schema/typebox.js";
+import type { AnyAgentTool } from "./common.js";
+import { readStringParam } from "./common.js";
 
 const SecretsToolSchema = Type.Object({
   action: stringEnum(["get", "request", "status", "list", "resolve"], {
@@ -35,7 +35,10 @@ export function createSecretsTool(opts?: { config?: OpenClawConfig }): AnyAgentT
       const name = readStringParam(params, "name");
 
       // Validate name requirement for specific actions
-      if ((action === "get" || action === "request" || action === "status" || action === "resolve") && !name) {
+      if (
+        (action === "get" || action === "request" || action === "status" || action === "resolve") &&
+        !name
+      ) {
         throw new Error(`Secret name required for action: ${action}`);
       }
 
@@ -44,7 +47,7 @@ export function createSecretsTool(opts?: { config?: OpenClawConfig }): AnyAgentT
           try {
             // Check security mode
             const mode = cfg.security?.credentials?.mode ?? "legacy";
-            
+
             if (mode === "legacy" || mode === "yolo") {
               // BACKWARD COMPATIBLE: Return value
               const value = await getSecret(name!);
@@ -55,7 +58,7 @@ export function createSecretsTool(opts?: { config?: OpenClawConfig }): AnyAgentT
             } else {
               // AGENT-BLIND MODE (balanced/strict): Return metadata only
               const metadata = await getSecretMetadata(name!);
-              
+
               // Format expiry time
               let expiryText = "";
               if (metadata.expiresAt) {
@@ -69,7 +72,7 @@ export function createSecretsTool(opts?: { config?: OpenClawConfig }): AnyAgentT
                   expiryText = ` (expires in ${mins}m)`;
                 }
               }
-              
+
               // Build description text
               const lines = [`✅ Secret available: ${name}${expiryText}`];
               if (metadata.type) lines.push(`Type: ${metadata.type}`);
@@ -78,7 +81,7 @@ export function createSecretsTool(opts?: { config?: OpenClawConfig }): AnyAgentT
                 lines.push(`Capabilities: ${metadata.capabilities.join(", ")}`);
               }
               lines.push(`Reference: ${metadata.ref}`);
-              
+
               return {
                 content: [{ type: "text", text: lines.join("\n") }],
                 details: { ok: true, ...metadata },
@@ -111,7 +114,13 @@ export function createSecretsTool(opts?: { config?: OpenClawConfig }): AnyAgentT
           const text = `🔐 Secret requested: \`${name}\` (tier: ${secretDef.tier})\n\nApprove with: \`openclaw secrets grant ${name} <TOTP>\`\n\nDescription: ${secretDef.description || "No description"}`;
           return {
             content: [{ type: "text", text }],
-            details: { ok: true, action: "request", name, tier: secretDef.tier, description: secretDef.description },
+            details: {
+              ok: true,
+              action: "request",
+              name,
+              tier: secretDef.tier,
+              description: secretDef.description,
+            },
           };
         }
 
@@ -127,7 +136,12 @@ export function createSecretsTool(opts?: { config?: OpenClawConfig }): AnyAgentT
           if (grantStatus.status === "valid") {
             const mins = Math.ceil(grantStatus.remaining / 60000);
             text = `✅ Grant status: ${name}\nTier: ${secretDef.tier}\nStatus: Valid\nExpires: ${new Date(grantStatus.expiresAt).toISOString()}\nRemaining: ${mins} minutes`;
-            details = { ...baseDetails, status: "valid", expiresAt: grantStatus.expiresAt, remainingMinutes: mins };
+            details = {
+              ...baseDetails,
+              status: "valid",
+              expiresAt: grantStatus.expiresAt,
+              remainingMinutes: mins,
+            };
           } else if (grantStatus.status === "expired") {
             text = `⏰ Grant status: ${name}\nTier: ${secretDef.tier}\nStatus: Expired\nExpired at: ${new Date(grantStatus.expiredAt).toISOString()}\n\nRequest new approval with action=request`;
             details = { ...baseDetails, status: "expired", expiredAt: grantStatus.expiredAt };
@@ -142,25 +156,42 @@ export function createSecretsTool(opts?: { config?: OpenClawConfig }): AnyAgentT
         case "list": {
           const secrets = await listSecrets();
           if (secrets.length === 0) {
-            return { content: [{ type: "text", text: "No secrets registered" }], details: { ok: true, secrets: [] } };
+            return {
+              content: [{ type: "text", text: "No secrets registered" }],
+              details: { ok: true, secrets: [] },
+            };
           }
 
           const lines = ["OpenClaw Secrets:", ""];
-          const detailsList: Array<{ name: string; tier: string; description?: string; grantStatus: string }> = [];
+          const detailsList: Array<{
+            name: string;
+            tier: string;
+            description?: string;
+            grantStatus: string;
+          }> = [];
 
           for (const secret of secrets) {
             const grantStatus = await checkGrant(secret.name);
             let status: string;
             if (secret.tier === "open") status = "always available";
-            else if (grantStatus.status === "valid") status = `✅ ${Math.ceil(grantStatus.remaining! / 60000)}m left`;
+            else if (grantStatus.status === "valid")
+              status = `✅ ${Math.ceil(grantStatus.remaining! / 60000)}m left`;
             else if (grantStatus.status === "expired") status = "⏰ expired";
             else status = "🔒 needs approval";
 
             lines.push(`• ${secret.name} (${secret.tier}) — ${status}`);
-            detailsList.push({ name: secret.name, tier: secret.tier, description: secret.description, grantStatus: status });
+            detailsList.push({
+              name: secret.name,
+              tier: secret.tier,
+              description: secret.description,
+              grantStatus: status,
+            });
           }
 
-          return { content: [{ type: "text", text: lines.join("\n") }], details: { ok: true, secrets: detailsList } };
+          return {
+            content: [{ type: "text", text: lines.join("\n") }],
+            details: { ok: true, secrets: detailsList },
+          };
         }
 
         case "resolve": {
@@ -170,13 +201,17 @@ export function createSecretsTool(opts?: { config?: OpenClawConfig }): AnyAgentT
           if (mode === "legacy" || mode === "yolo") {
             await getSecret(name!); // Validate it exists and is accessible
             return {
-              content: [{ type: "text", text: `Use credentialRef: "secret:${name}" in tool parameters` }],
+              content: [
+                { type: "text", text: `Use credentialRef: "secret:${name}" in tool parameters` },
+              ],
               details: { ok: true, ref: `secret:${name}`, name },
             };
           }
           const metadata = await getSecretMetadata(name!);
           return {
-            content: [{ type: "text", text: `Use credentialRef: "${metadata.ref}" in tool parameters` }],
+            content: [
+              { type: "text", text: `Use credentialRef: "${metadata.ref}" in tool parameters` },
+            ],
             details: { ok: true, ref: metadata.ref, name },
           };
         }

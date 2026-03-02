@@ -10,11 +10,11 @@ and can be combined for defense-in-depth.
 
 Secrets are classified into tiers that control access requirements:
 
-| Tier | Description | TTL | TOTP Required |
-|------|-------------|-----|---------------|
-| `open` | Low-risk, read-only secrets | Unlimited | No |
-| `controlled` | Moderate-risk, session-scoped | 4h default / 8h max | Once per session |
-| `restricted` | High-risk, write/admin access | 15m default / 1h max | Each access |
+| Tier         | Description                   | TTL                  | TOTP Required    |
+| ------------ | ----------------------------- | -------------------- | ---------------- |
+| `open`       | Low-risk, read-only secrets   | Unlimited            | No               |
+| `controlled` | Moderate-risk, session-scoped | 4h default / 8h max  | Once per session |
+| `restricted` | High-risk, write/admin access | 15m default / 1h max | Each access      |
 
 ---
 
@@ -27,11 +27,12 @@ at the last possible moment before passing parameters to the tool — the agent 
 never holds the raw value in a variable it controls.
 
 **What this protects against:**
+
 - Agents logging or exfiltrating secret values through tool calls
 - Prompt injection attacks that try to read and relay secrets
 - Accidental exposure in agent reasoning traces
 
-**Limitation:** The openclaw *process* can still call `getSecret()` directly.
+**Limitation:** The openclaw _process_ can still call `getSecret()` directly.
 This is an application-layer control, not an OS-level isolation.
 
 ---
@@ -69,12 +70,12 @@ openclaw process (uid: openclaw)
 
 ### Privileged Secrets (agentBlind: true)
 
-| Secret | Description |
-|--------|-------------|
+| Secret                 | Description                                  |
+| ---------------------- | -------------------------------------------- |
 | `cloudflare-api-token` | Cloudflare API token (tunnel/DNS management) |
-| `github-app-pem` | GitHub App RSA private key |
-| `github-app-ids` | GitHub App ID and installation ID |
-| `github-oauth-app` | GitHub OAuth client credentials |
+| `github-app-pem`       | GitHub App RSA private key                   |
+| `github-app-ids`       | GitHub App ID and installation ID            |
+| `github-oauth-app`     | GitHub OAuth client credentials              |
 
 ---
 
@@ -92,10 +93,10 @@ Without this separation, the OS blind is ineffective.
 
 ## Keychain Layout
 
-| Keychain | Owner | Contents | openclaw Access |
-|----------|-------|----------|-----------------|
-| System Keychain | root | `anthropic-token`, `discord-token`, operational tokens | Direct read |
-| `bamwerks.keychain-db` | sirbam | Privileged API tokens, GitHub App credentials | **None** (broker only) |
+| Keychain               | Owner  | Contents                                               | openclaw Access        |
+| ---------------------- | ------ | ------------------------------------------------------ | ---------------------- |
+| System Keychain        | root   | `anthropic-token`, `discord-token`, operational tokens | Direct read            |
+| `bamwerks.keychain-db` | sirbam | Privileged API tokens, GitHub App credentials          | **None** (broker only) |
 
 ---
 
@@ -113,4 +114,4 @@ bamwerks keychain — bamwerks is authoritative). Sirbam should run with root ac
 
 ---
 
-*Last updated: 2026-03-01 — OS-level blind implementation (Bishop/tasks#132)*
+_Last updated: 2026-03-01 — OS-level blind implementation (Bishop/tasks#132)_
