@@ -9,6 +9,7 @@ import { createReplyPrefixOptions } from "../../../channels/reply-prefix.js";
 import { createTypingCallbacks } from "../../../channels/typing.js";
 import { resolveStorePath, updateLastRoute } from "../../../config/sessions.js";
 import { danger, logVerbose, shouldLogVerbose } from "../../../globals.js";
+import { emitMessageSentHooks } from "../../../hooks/message-sent.js";
 import { resolveAgentOutboundIdentity } from "../../../infra/outbound/identity.js";
 import { removeSlackReaction } from "../../actions.js";
 import { createSlackDraftStream } from "../../draft-stream.js";
@@ -192,9 +193,12 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
   let streamFailed = false;
   let usedReplyThreadTs: string | undefined;
 
-  const deliverNormally = async (payload: ReplyPayload, forcedThreadTs?: string): Promise<void> => {
+  const deliverNormally = async (
+    payload: ReplyPayload,
+    forcedThreadTs?: string,
+  ): Promise<{ delivered: boolean; messageId?: string }> => {
     const replyThreadTs = forcedThreadTs ?? replyPlan.nextThreadTs();
-    await deliverReplies({
+    const delivery = await deliverReplies({
       replies: [payload],
       target: prepared.replyTarget,
       token: ctx.botToken,
@@ -205,17 +209,21 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
       replyToMode: prepared.replyToMode,
       ...(slackIdentity ? { identity: slackIdentity } : {}),
     });
-    // Record the thread ts only after confirmed delivery success.
-    if (replyThreadTs) {
-      usedReplyThreadTs ??= replyThreadTs;
+    // Record thread routing only after actual delivery.
+    if (delivery.delivered) {
+      if (replyThreadTs) {
+        usedReplyThreadTs ??= replyThreadTs;
+      }
+      replyPlan.markSent();
     }
-    replyPlan.markSent();
+    return delivery;
   };
 
-  const deliverWithStreaming = async (payload: ReplyPayload): Promise<void> => {
+  const deliverWithStreaming = async (
+    payload: ReplyPayload,
+  ): Promise<{ delivered: boolean; messageId?: string }> => {
     if (streamFailed || hasMedia(payload) || !payload.text?.trim()) {
-      await deliverNormally(payload, streamSession?.threadTs);
-      return;
+      return await deliverNormally(payload, streamSession?.threadTs);
     }
 
     const text = payload.text.trim();
@@ -229,8 +237,7 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
             "slack-stream: no reply thread target for stream start, falling back to normal delivery",
           );
           streamFailed = true;
-          await deliverNormally(payload);
-          return;
+          return await deliverNormally(payload);
         }
 
         streamSession = await startSlackStream({
@@ -243,19 +250,20 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
         });
         usedReplyThreadTs ??= streamThreadTs;
         replyPlan.markSent();
-        return;
+        return { delivered: true };
       }
 
       await appendSlackStream({
         session: streamSession,
         text: "\n" + text,
       });
+      return { delivered: true };
     } catch (err) {
       runtime.error?.(
         danger(`slack-stream: streaming API call failed: ${String(err)}, falling back`),
       );
       streamFailed = true;
-      await deliverNormally(payload, streamSession?.threadTs ?? plannedThreadTs);
+      return await deliverNormally(payload, streamSession?.threadTs ?? plannedThreadTs);
     }
   };
 
@@ -265,8 +273,7 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
     typingCallbacks,
     deliver: async (payload) => {
       if (useStreaming) {
-        await deliverWithStreaming(payload);
-        return;
+        return await deliverWithStreaming(payload);
       }
 
       const mediaCount = payload.mediaUrls?.length ?? (payload.mediaUrl ? 1 : 0);
@@ -292,7 +299,10 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
             ts: draftMessageId,
             text: finalText.trim(),
           });
-          return;
+          return {
+            delivered: true,
+            messageId: draftMessageId,
+          };
         } catch (err) {
           logVerbose(
             `slack: preview final edit failed; falling back to standard send (${String(err)})`,
@@ -318,7 +328,36 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
         hasStreamedMessage = false;
       }
 
-      await deliverNormally(payload);
+      return await deliverNormally(payload);
+    },
+    onDelivery: (payload, info) => {
+      const target = prepared.ctxPayload.To ?? message.channel;
+      if (info.success) {
+        if (!info.delivered) {
+          return;
+        }
+        emitMessageSentHooks({
+          to: target,
+          content: payload.text ?? "",
+          success: true,
+          channelId: "slack",
+          accountId: route.accountId,
+          conversationId: target,
+          sessionKey: prepared.ctxPayload.SessionKey,
+          messageId: info.messageId,
+        });
+        return;
+      }
+      emitMessageSentHooks({
+        to: target,
+        content: payload.text ?? "",
+        success: false,
+        error: info.error instanceof Error ? info.error.message : String(info.error),
+        channelId: "slack",
+        accountId: route.accountId,
+        conversationId: target,
+        sessionKey: prepared.ctxPayload.SessionKey,
+      });
     },
     onError: (err, info) => {
       runtime.error?.(danger(`slack ${info.kind} reply failed: ${String(err)}`));
