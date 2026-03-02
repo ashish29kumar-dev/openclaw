@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Command } from "commander";
 import type { OpenClawConfig } from "../config/config.js";
-import { loadConfig, writeConfigFile } from "../config/config.js";
+import { loadConfig, readConfigFileSnapshotForWrite, writeConfigFile } from "../config/config.js";
 import { resolveStateDir } from "../config/paths.js";
 import { resolveArchiveKind } from "../infra/archive.js";
 import { installPluginFromNpmSpec, installPluginFromPath } from "../plugins/install.js";
@@ -148,6 +148,25 @@ function enablePluginInConfig(config: OpenClawConfig, pluginId: string): OpenCla
         },
       },
     },
+  };
+}
+
+async function loadPluginsConfigForWriteOrExit(): Promise<{
+  config: OpenClawConfig;
+  writeOptions: Awaited<ReturnType<typeof readConfigFileSnapshotForWrite>>["writeOptions"];
+}> {
+  const { snapshot, writeOptions } = await readConfigFileSnapshotForWrite();
+  if (!snapshot.valid) {
+    defaultRuntime.error(`Config invalid at ${shortenHomePath(snapshot.path)}.`);
+    for (const issue of snapshot.issues) {
+      defaultRuntime.error(`- ${issue.path || "<root>"}: ${issue.message}`);
+    }
+    defaultRuntime.error("Run `openclaw doctor` to repair, then retry.");
+    process.exit(1);
+  }
+  return {
+    config: structuredClone(snapshot.resolved),
+    writeOptions,
   };
 }
 
@@ -351,23 +370,11 @@ export function registerPluginsCli(program: Command) {
     .description("Enable a plugin in config")
     .argument("<id>", "Plugin id")
     .action(async (id: string) => {
-      const cfg = loadConfig();
-      let next: OpenClawConfig = {
-        ...cfg,
-        plugins: {
-          ...cfg.plugins,
-          entries: {
-            ...cfg.plugins?.entries,
-            [id]: {
-              ...(cfg.plugins?.entries as Record<string, { enabled?: boolean }> | undefined)?.[id],
-              enabled: true,
-            },
-          },
-        },
-      };
+      const { config: cfg, writeOptions } = await loadPluginsConfigForWriteOrExit();
+      let next: OpenClawConfig = enablePluginInConfig(cfg, id);
       const slotResult = applySlotSelectionForPlugin(next, id);
       next = slotResult.config;
-      await writeConfigFile(next);
+      await writeConfigFile(next, writeOptions);
       logSlotWarnings(slotResult.warnings);
       defaultRuntime.log(`Enabled plugin "${id}". Restart the gateway to apply.`);
     });
@@ -377,7 +384,7 @@ export function registerPluginsCli(program: Command) {
     .description("Disable a plugin in config")
     .argument("<id>", "Plugin id")
     .action(async (id: string) => {
-      const cfg = loadConfig();
+      const { config: cfg, writeOptions } = await loadPluginsConfigForWriteOrExit();
       const next = {
         ...cfg,
         plugins: {
@@ -391,7 +398,7 @@ export function registerPluginsCli(program: Command) {
           },
         },
       };
-      await writeConfigFile(next);
+      await writeConfigFile(next, writeOptions);
       defaultRuntime.log(`Disabled plugin "${id}". Restart the gateway to apply.`);
     });
 
@@ -404,7 +411,7 @@ export function registerPluginsCli(program: Command) {
     .option("--force", "Skip confirmation prompt", false)
     .option("--dry-run", "Show what would be removed without making changes", false)
     .action(async (id: string, opts: PluginUninstallOptions) => {
-      const cfg = loadConfig();
+      const { config: cfg, writeOptions } = await loadPluginsConfigForWriteOrExit();
       const report = buildPluginStatusReport({ config: cfg });
       const extensionsDir = path.join(resolveStateDir(process.env, os.homedir), "extensions");
       const keepFiles = Boolean(opts.keepFiles || opts.keepConfig);
@@ -502,7 +509,7 @@ export function registerPluginsCli(program: Command) {
         defaultRuntime.log(theme.warn(warning));
       }
 
-      await writeConfigFile(result.config);
+      await writeConfigFile(result.config, writeOptions);
 
       const removed: string[] = [];
       if (result.actions.entry) {
@@ -543,7 +550,7 @@ export function registerPluginsCli(program: Command) {
       }
       const normalized = fileSpec && fileSpec.ok ? fileSpec.path : raw;
       const resolved = resolveUserPath(normalized);
-      const cfg = loadConfig();
+      const { config: cfg, writeOptions } = await loadPluginsConfigForWriteOrExit();
 
       if (fs.existsSync(resolved)) {
         if (opts.link) {
@@ -577,7 +584,7 @@ export function registerPluginsCli(program: Command) {
           });
           const slotResult = applySlotSelectionForPlugin(next, probe.pluginId);
           next = slotResult.config;
-          await writeConfigFile(next);
+          await writeConfigFile(next, writeOptions);
           logSlotWarnings(slotResult.warnings);
           defaultRuntime.log(`Linked plugin path: ${shortenHomePath(resolved)}`);
           defaultRuntime.log(`Restart the gateway to load plugins.`);
@@ -607,7 +614,7 @@ export function registerPluginsCli(program: Command) {
         });
         const slotResult = applySlotSelectionForPlugin(next, result.pluginId);
         next = slotResult.config;
-        await writeConfigFile(next);
+        await writeConfigFile(next, writeOptions);
         logSlotWarnings(slotResult.warnings);
         defaultRuntime.log(`Installed plugin: ${result.pluginId}`);
         defaultRuntime.log(`Restart the gateway to load plugins.`);
@@ -657,7 +664,7 @@ export function registerPluginsCli(program: Command) {
       });
       const slotResult = applySlotSelectionForPlugin(next, result.pluginId);
       next = slotResult.config;
-      await writeConfigFile(next);
+      await writeConfigFile(next, writeOptions);
       logSlotWarnings(slotResult.warnings);
       defaultRuntime.log(`Installed plugin: ${result.pluginId}`);
       defaultRuntime.log(`Restart the gateway to load plugins.`);
@@ -670,7 +677,7 @@ export function registerPluginsCli(program: Command) {
     .option("--all", "Update all tracked plugins", false)
     .option("--dry-run", "Show what would change without writing", false)
     .action(async (id: string | undefined, opts: PluginUpdateOptions) => {
-      const cfg = loadConfig();
+      const { config: cfg, writeOptions } = await loadPluginsConfigForWriteOrExit();
       const installs = cfg.plugins?.installs ?? {};
       const targets = opts.all ? Object.keys(installs) : id ? [id] : [];
 
@@ -706,7 +713,7 @@ export function registerPluginsCli(program: Command) {
       }
 
       if (!opts.dryRun && result.changed) {
-        await writeConfigFile(result.config);
+        await writeConfigFile(result.config, writeOptions);
         defaultRuntime.log("Restart the gateway to load plugins.");
       }
     });
