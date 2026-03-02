@@ -82,7 +82,7 @@ type ResponseFrame = {
 // Minimal Gateway RPC Client
 // ---------------------------------------------------------------------------
 
-const PROTOCOL_VERSION = 1;
+const PROTOCOL_VERSION = 3;
 const RPC_TIMEOUT_MS = 15_000;
 
 /**
@@ -95,6 +95,7 @@ async function callGatewayRpc<T = Record<string, unknown>>(
   params?: unknown,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    const connectId = randomUUID();
     const requestId = randomUUID();
     let settled = false;
 
@@ -110,12 +111,12 @@ async function callGatewayRpc<T = Record<string, unknown>>(
     let handshakeDone = false;
 
     ws.on("open", () => {
-      // Send connect params (hello).
+      // Send connect request frame (protocol v3 RequestFrame wrapper).
       const connectParams = {
         minProtocol: PROTOCOL_VERSION,
         maxProtocol: PROTOCOL_VERSION,
         client: {
-          id: "mabos-cron-bridge",
+          id: "node-host",
           displayName: "MABOS Cron Bridge",
           version: "1.0.0",
           platform: "node",
@@ -123,28 +124,36 @@ async function callGatewayRpc<T = Record<string, unknown>>(
         },
         scopes: ["cron"],
       };
-      ws.send(JSON.stringify(connectParams));
+      ws.send(
+        JSON.stringify({
+          type: "req",
+          id: connectId,
+          method: "connect",
+          params: connectParams,
+        }),
+      );
     });
 
     ws.on("message", (data: WebSocket.RawData) => {
       try {
         const frame = JSON.parse(data.toString());
 
-        // Handle hello-ok.
-        if (frame.type === "hello-ok" && !handshakeDone) {
+        // Handle connect response (hello-ok wrapped in a response frame).
+        if (frame.type === "res" && frame.id === connectId && frame.ok && !handshakeDone) {
           handshakeDone = true;
-          // Send the RPC request.
-          const requestFrame = {
-            type: "req",
-            id: requestId,
-            method,
-            params,
-          };
-          ws.send(JSON.stringify(requestFrame));
+          // Send the actual RPC request.
+          ws.send(
+            JSON.stringify({
+              type: "req",
+              id: requestId,
+              method,
+              params,
+            }),
+          );
           return;
         }
 
-        // Handle response.
+        // Handle RPC response.
         if (frame.type === "res" && frame.id === requestId) {
           clearTimeout(timer);
           settled = true;
