@@ -34,7 +34,7 @@ const meta = getChatChannelMeta("imessage");
 function buildIMessageSetupPatch(input: {
   cliPath?: string;
   dbPath?: string;
-  service?: string;
+  service?: "auto" | "imessage" | "sms";
   region?: string;
 }) {
   return {
@@ -54,7 +54,7 @@ async function sendIMessageOutbound(params: {
   to: string;
   text: string;
   mediaUrl?: string;
-  accountId?: string;
+  accountId?: string | null;
   deps?: { sendIMessage?: IMessageSendFn };
   replyToId?: string;
 }) {
@@ -65,7 +65,7 @@ async function sendIMessageOutbound(params: {
     resolveChannelLimitMb: ({ cfg, accountId }) =>
       cfg.channels?.imessage?.accounts?.[accountId]?.mediaMaxMb ??
       cfg.channels?.imessage?.mediaMaxMb,
-    accountId: params.accountId,
+    accountId: params.accountId ?? undefined,
   });
   return await send(params.to, params.text, {
     ...(params.mediaUrl ? { mediaUrl: params.mediaUrl } : {}),
@@ -232,7 +232,7 @@ export const imessagePlugin: ChannelPlugin<ResolvedIMessageAccount> = {
         cfg,
         to,
         text,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
         replyToId,
       });
@@ -244,7 +244,7 @@ export const imessagePlugin: ChannelPlugin<ResolvedIMessageAccount> = {
         to,
         text,
         mediaUrl,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
         replyToId,
       });
