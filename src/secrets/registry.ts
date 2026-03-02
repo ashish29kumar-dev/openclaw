@@ -159,9 +159,9 @@ export function getAllTierConfigs(): Record<SecretTier, TierConfig> {
 export function normalizeTier(tier: string): SecretTier {
   const normalized = tier.toLowerCase().trim();
   
-  if (normalized === "open") return "open";
-  if (normalized === "controlled") return "controlled";
-  if (normalized === "restricted") return "restricted";
+  if (normalized === "open") {return "open";}
+  if (normalized === "controlled") {return "controlled";}
+  if (normalized === "restricted") {return "restricted";}
   
   // Default to most restrictive
   return "restricted";

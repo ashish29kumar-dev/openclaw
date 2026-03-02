@@ -190,11 +190,11 @@ export function getSecretViaBroker(name: string): string {
       { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] },
     );
     const value = result.trim();
-    if (!value) throw new Error(`Broker returned empty value for '${name}'`);
+    if (!value) {throw new Error(`Broker returned empty value for '${name}'`);}
     return value;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`OS broker failed for '${name}': ${msg}`);
+    throw new Error(`OS broker failed for '${name}': ${msg}`, { cause: err });
   }
 }
 
@@ -329,15 +329,15 @@ export async function setSecret(
     const { loadConfig } = await import("../config/config.js");
     const { writeConfigFile } = await import("../config/io.js");
     const config = await loadConfig();
-    if (!config.secrets) config.secrets = {};
-    if (!config.secrets.registry) config.secrets.registry = [];
+    if (!config.secrets) {config.secrets = {};}
+    if (!config.secrets.registry) {config.secrets.registry = [];}
     
     // Remove existing entry if present
     config.secrets.registry = config.secrets.registry.filter((e: any) => e.name !== name);
     
     // Add new entry
     const entry: { name: string; tier: SecretTier; description?: string } = { name, tier };
-    if (description) entry.description = description;
+    if (description) {entry.description = description;}
     config.secrets.registry.push(entry);
     
     await writeConfigFile(config);
