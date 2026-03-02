@@ -61,6 +61,101 @@ function shouldRethrowAbort(err: unknown): boolean {
   return isFallbackAbortError(err) && !isTimeoutError(err);
 }
 
+const TRANSPORT_ERROR_CODES = new Set([
+  "ECONNRESET",
+  "ENETRESET",
+  "ECONNREFUSED",
+  "ECONNABORTED",
+  "ETIMEDOUT",
+  "ESOCKETTIMEDOUT",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_DNS_RESOLVE_FAILED",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_CONNECT",
+  "UND_ERR_SOCKET",
+]);
+const TRANSPORT_ERROR_MESSAGE_RE =
+  /\b(getaddrinfo|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETRESET|ETIMEDOUT|ESOCKETTIMEDOUT|EHOSTUNREACH|ENETUNREACH|UND_ERR_DNS_RESOLVE_FAILED|UND_ERR_CONNECT_TIMEOUT|UND_ERR_CONNECT|UND_ERR_SOCKET)\b/i;
+
+function hasDnsTransportPhrase(message: string): boolean {
+  const lower = message.toLowerCase();
+  if (!lower.includes("dns")) {
+    return false;
+  }
+  return (
+    lower.includes("dns resolution failed") ||
+    lower.includes("dns lookup failed") ||
+    lower.includes("dns resolve failed") ||
+    lower.includes("dns error") ||
+    ((lower.includes("dns lookup") || lower.includes("dns resolution")) &&
+      (lower.includes("failed") || lower.includes("failure")))
+  );
+}
+
+function hasTransportFailureHint(err: unknown): boolean {
+  const queue: unknown[] = [err];
+  const seen = new Set<object>();
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (!current) {
+      continue;
+    }
+    if (typeof current === "string") {
+      if (TRANSPORT_ERROR_MESSAGE_RE.test(current) || hasDnsTransportPhrase(current)) {
+        return true;
+      }
+      continue;
+    }
+    if (typeof current !== "object") {
+      continue;
+    }
+    if (seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+
+    const candidate = current as {
+      code?: unknown;
+      errno?: unknown;
+      message?: unknown;
+      cause?: unknown;
+      reason?: unknown;
+      original?: unknown;
+      error?: unknown;
+    };
+
+    const code = typeof candidate.code === "string" ? candidate.code : candidate.errno;
+    if (typeof code === "string" && TRANSPORT_ERROR_CODES.has(code.toUpperCase())) {
+      return true;
+    }
+    if (
+      typeof candidate.message === "string" &&
+      (TRANSPORT_ERROR_MESSAGE_RE.test(candidate.message) ||
+        hasDnsTransportPhrase(candidate.message))
+    ) {
+      return true;
+    }
+
+    if (candidate.cause) {
+      queue.push(candidate.cause);
+    }
+    if (candidate.reason) {
+      queue.push(candidate.reason);
+    }
+    if (candidate.original) {
+      queue.push(candidate.original);
+    }
+    if (candidate.error) {
+      queue.push(candidate.error);
+    }
+  }
+  return false;
+}
+
 function createModelCandidateCollector(allowlist: Set<string> | null | undefined): {
   candidates: ModelCandidate[];
   addExplicitCandidate: (candidate: ModelCandidate) => void;
@@ -461,7 +556,7 @@ export async function runWithModelFallback<T>(params: {
       // throw, rethrow it immediately rather than trying a different model
       // that may have a smaller context window and fail worse.
       const errMessage = err instanceof Error ? err.message : String(err);
-      if (isLikelyContextOverflowError(errMessage)) {
+      if (isLikelyContextOverflowError(errMessage) && !hasTransportFailureHint(err)) {
         throw err;
       }
       const normalized =
