@@ -124,7 +124,7 @@ async function callGatewayRpc<T = Record<string, unknown>>(
           mode: "backend",
         },
         role: "operator",
-        scopes: ["cron"],
+        scopes: ["operator.admin", "operator.read"],
       };
       if (authToken) {
         connectParams.auth = { token: authToken };
