@@ -146,6 +146,23 @@ export const registerTelegramHandlers = ({
   const textFragmentBuffer = new Map<string, TextFragmentEntry>();
   let textFragmentProcessing: Promise<void> = Promise.resolve();
 
+  const DEFAULT_CHANNEL_EDIT_BUFFER_MS = 3000;
+  const channelEditBufferMs =
+    typeof opts.testTimings?.channelEditBufferMs === "number" &&
+    Number.isFinite(opts.testTimings.channelEditBufferMs)
+      ? Math.max(10, Math.floor(opts.testTimings.channelEditBufferMs))
+      : DEFAULT_CHANNEL_EDIT_BUFFER_MS;
+
+  type ChannelEditBufferEntry = {
+    key: string;
+    chatId: number;
+    post: Record<string, unknown>;
+    ctxForDedupe: TelegramUpdateKeyContext;
+    ctx: Pick<TelegramContext, "me"> & { getFile?: unknown };
+    timer: ReturnType<typeof setTimeout>;
+  };
+  const channelEditBuffer = new Map<string, ChannelEditBufferEntry>();
+
   const debounceMs = resolveInboundDebounceMs({ cfg, channel: "telegram" });
   const FORWARD_BURST_DEBOUNCE_MS = 80;
   type TelegramDebounceLane = "default" | "forward";
@@ -1464,16 +1481,21 @@ export const registerTelegramHandlers = ({
     });
   });
 
-  // Handle channel posts — enables bot-to-bot communication via Telegram channels.
-  // Telegram bots cannot see other bot messages in groups, but CAN in channels.
-  // This handler normalizes channel_post updates into the standard message pipeline.
-  bot.on("channel_post", async (ctx) => {
-    const post = ctx.channelPost;
-    if (!post) {
+  // Flush a buffered channel post — builds a synthetic message and dispatches it.
+  const flushChannelEditEntry = async (key: string) => {
+    const entry = channelEditBuffer.get(key);
+    if (!entry) {
       return;
     }
+    channelEditBuffer.delete(key);
 
-    const chatId = post.chat.id;
+    const post = entry.post as Record<string, unknown> & {
+      chat: { id: number; title?: string; username?: string; type: string };
+      from?: { id: number; username?: string };
+      sender_chat?: { id: number; title?: string; username?: string };
+      message_id: number;
+    };
+
     const syntheticFrom = post.sender_chat
       ? {
           id: post.sender_chat.id,
@@ -1482,14 +1504,14 @@ export const registerTelegramHandlers = ({
           username: post.sender_chat.username,
         }
       : {
-          id: chatId,
+          id: entry.chatId,
           is_bot: true as const,
           first_name: post.chat.title || "Channel",
           username: post.chat.username,
         };
     const syntheticMsg: Message = {
       ...post,
-      from: post.from ?? syntheticFrom,
+      from: (post.from as Message["from"]) ?? syntheticFrom,
       chat: {
         ...post.chat,
         type: "supergroup" as const,
@@ -1497,10 +1519,10 @@ export const registerTelegramHandlers = ({
     } as Message;
 
     await handleInboundMessageLike({
-      ctxForDedupe: ctx,
-      ctx: buildSyntheticContext(ctx, syntheticMsg),
+      ctxForDedupe: entry.ctxForDedupe,
+      ctx: buildSyntheticContext(entry.ctx as TelegramContext, syntheticMsg),
       msg: syntheticMsg,
-      chatId,
+      chatId: entry.chatId,
       isGroup: true,
       isForum: false,
       senderId:
@@ -1515,5 +1537,61 @@ export const registerTelegramHandlers = ({
       oversizeLogMessage: "channel post media exceeds size limit",
       errorMessage: "channel_post handler failed",
     });
+  };
+
+  // Handle channel posts — enables bot-to-bot communication via Telegram channels.
+  // Telegram bots cannot see other bot messages in groups, but CAN in channels.
+  // This handler normalizes channel_post updates into the standard message pipeline.
+  // Posts are buffered briefly so that streaming edits (edited_channel_post) can
+  // replace the partial text before we dispatch the final message.
+  bot.on("channel_post", async (ctx) => {
+    const post = ctx.channelPost;
+    if (!post) {
+      return;
+    }
+
+    const chatId = post.chat.id;
+    const key = `channel-edit:${chatId}:${post.message_id}`;
+
+    const existing = channelEditBuffer.get(key);
+    if (existing) {
+      clearTimeout(existing.timer);
+      existing.post = { ...post };
+      existing.ctx = ctx;
+      existing.timer = setTimeout(() => void flushChannelEditEntry(key), channelEditBufferMs);
+      return;
+    }
+
+    channelEditBuffer.set(key, {
+      key,
+      chatId,
+      post: { ...post },
+      ctxForDedupe: ctx,
+      ctx,
+      timer: setTimeout(() => void flushChannelEditEntry(key), channelEditBufferMs),
+    });
+  });
+
+  // Handle edited channel posts — updates the buffer entry with new text from
+  // streaming edits and resets the flush timer. If the original post was already
+  // flushed (timer expired), we ignore the late edit.
+  bot.on("edited_channel_post", async (ctx) => {
+    const post = ctx.editedChannelPost;
+    if (!post) {
+      return;
+    }
+
+    const chatId = post.chat.id;
+    const key = `channel-edit:${chatId}:${post.message_id}`;
+
+    const existing = channelEditBuffer.get(key);
+    if (!existing) {
+      return;
+    }
+
+    clearTimeout(existing.timer);
+    existing.post = { ...post };
+    existing.ctx = ctx;
+    existing.timer = setTimeout(() => void flushChannelEditEntry(key), channelEditBufferMs);
   });
 };
