@@ -102,6 +102,7 @@ function createHost() {
     assistantAgentId: null,
     sessionKey: "main",
     chatRunId: null,
+    chatRunHasMedia: false,
     refreshSessionsAfterChat: new Set<string>(),
     execApprovalQueue: [],
     execApprovalError: null,

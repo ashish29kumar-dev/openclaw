@@ -71,6 +71,7 @@ type GatewayHost = {
   assistantAgentId: string | null;
   sessionKey: string;
   chatRunId: string | null;
+  chatRunHasMedia: boolean;
   refreshSessionsAfterChat: Set<string>;
   execApprovalQueue: ExecApprovalRequest[];
   execApprovalError: string | null;
@@ -251,8 +252,12 @@ function handleChatGatewayEvent(host: GatewayHost, payload: ChatEventPayload | u
     );
   }
   const state = handleChatEvent(host as unknown as OpenClawApp, payload);
+  // Capture the media flag before handleTerminalChatEvent, which calls
+  // resetToolStream and clears it.  The reload decision needs the pre-reset
+  // value to know whether this run produced renderable media.
+  const hadMedia = host.chatRunHasMedia;
   handleTerminalChatEvent(host, payload, state);
-  if (state === "final" && shouldReloadHistoryForFinalEvent(payload)) {
+  if (state === "final" && shouldReloadHistoryForFinalEvent(payload, hadMedia)) {
     void loadChatHistory(host as unknown as OpenClawApp);
   }
 }
