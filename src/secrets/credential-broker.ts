@@ -1,16 +1,16 @@
 /**
  * Credential Broker - Agent-blind credential injection.
- * 
+ *
  * Intercepts tool execution to resolve credential references like
  * "secret:<name>" before the tool receives the parameters.
- * 
+ *
  * Supports deep traversal to find credentialRef fields in nested objects/arrays.
  */
 
 import type { OpenClawConfig } from "../config/config.js";
 import { loadConfig } from "../config/config.js";
-import { getSecret } from "./index.js";
 import { auditLog } from "./audit-log.js";
+import { getSecret } from "./index.js";
 
 /**
  * Resolved credential reference.
@@ -29,11 +29,11 @@ export interface ResolvedCredential {
  */
 export class CredentialBroker {
   private config: OpenClawConfig;
-  
+
   constructor(config?: OpenClawConfig) {
     this.config = config ?? loadConfig();
   }
-  
+
   /**
    * Check if broker is enabled for a given tool.
    * @param toolName Tool name
@@ -41,20 +41,20 @@ export class CredentialBroker {
    */
   isEnabled(toolName: string): boolean {
     const brokerConfig = this.config.security?.credentials?.broker;
-    
+
     if (!brokerConfig?.enabled) {
       return false;
     }
-    
+
     // If no interceptTools specified, intercept all tools
     if (!brokerConfig.interceptTools || brokerConfig.interceptTools.length === 0) {
       return true;
     }
-    
+
     // Check if tool is in intercept list
     return brokerConfig.interceptTools.includes(toolName);
   }
-  
+
   /**
    * Resolve a credential reference.
    * @param ref Credential reference (e.g., "secret:github_token")
@@ -66,14 +66,14 @@ export class CredentialBroker {
     if (!ref.startsWith("secret:")) {
       throw new Error(`Invalid credential reference: ${ref} (must start with "secret:")`);
     }
-    
+
     // Extract secret name
     const name = ref.slice(7); // Remove "secret:" prefix
-    
+
     if (!name || name.length === 0) {
       throw new Error(`Invalid credential reference: ${ref} (empty secret name)`);
     }
-    
+
     // Enforce per-tool credential allowlist
     if (toolName) {
       const allowedSecrets = this.config.security?.credentials?.broker?.toolAllowedSecrets;
@@ -90,11 +90,11 @@ export class CredentialBroker {
         }
       }
     }
-    
+
     // Resolve via getSecret (validates grant and tier)
     try {
       const value = await getSecret(name);
-      
+
       return { ref, value, name };
     } catch (error) {
       // Log denial
@@ -107,15 +107,15 @@ export class CredentialBroker {
           ref,
         },
       });
-      
+
       throw error;
     }
   }
-  
+
   /**
    * Inject credentials into tool parameters.
    * Deep clones params and recursively replaces credentialRef fields with resolved values.
-   * 
+   *
    * @param toolName Tool name (for audit logging)
    * @param params Original tool parameters
    * @returns New params object with credentials injected
@@ -128,16 +128,16 @@ export class CredentialBroker {
     if (!this.isEnabled(toolName)) {
       return params;
     }
-    
+
     // Deep clone to avoid mutating original
     const injected = structuredClone(params);
-    
+
     // Recursively find and replace credentialRef fields
     await this.injectRecursive(toolName, injected);
-    
+
     return injected;
   }
-  
+
   /**
    * Recursively inject credentials into an object/array.
    * @param toolName Tool name (for audit logging)
@@ -147,7 +147,7 @@ export class CredentialBroker {
     if (obj === null || typeof obj !== "object") {
       return;
     }
-    
+
     if (Array.isArray(obj)) {
       // Process array elements
       for (const item of obj) {
@@ -155,13 +155,13 @@ export class CredentialBroker {
       }
       return;
     }
-    
+
     // Process object entries
     for (const [key, value] of Object.entries(obj)) {
       if (key === "credentialRef" && typeof value === "string") {
         // Found a credential reference — resolve and replace
         const resolved = await this.resolve(value, toolName);
-        
+
         // Log resolution
         await auditLog({
           event: "credential_resolved",
@@ -170,7 +170,7 @@ export class CredentialBroker {
           timestamp: Date.now(),
           details: { ref: resolved.ref },
         });
-        
+
         // Replace credentialRef with value
         delete obj.credentialRef;
         obj.value = resolved.value;

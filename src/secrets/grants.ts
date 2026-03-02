@@ -1,11 +1,11 @@
 /**
  * Grant file manager for time-limited secret access.
- * 
+ *
  * Grants are stored as files in {dataDir}/grants/:
  * - Filename: {name}.grant
  * - Content: Unix timestamp (expiry)
  * - Permissions: 0644 (readable by openclaw user, writable by human)
- * 
+ *
  * SECURITY NOTE: Self-grant prevention is an application-level concern handled
  * through process isolation at deployment time. The grant directory should be
  * owned by the human user (not the AI process user) to prevent AI self-approval.
@@ -53,15 +53,17 @@ export function validateSecretName(name: string): void {
   if (!name || name.length === 0 || name.length > 128) {
     throw new Error("Secret name must be 1-128 characters");
   }
-  
+
   // Path traversal protection: reject .., /, \, null bytes
   if (name.includes("..") || name.includes("/") || name.includes("\\") || name.includes("\0")) {
     throw new Error(`Invalid secret name: contains path traversal characters`);
   }
-  
+
   // Character whitelist: alphanumeric + underscore, dash, colon, dot, @
   if (!/^[a-zA-Z0-9_\-:.@]+$/.test(name)) {
-    throw new Error("Secret name must contain only alphanumeric characters, underscore, dash, colon, dot, or @");
+    throw new Error(
+      "Secret name must contain only alphanumeric characters, underscore, dash, colon, dot, or @",
+    );
   }
 }
 
@@ -80,32 +82,32 @@ function getGrantPath(name: string): string {
  */
 export async function checkGrant(name: string): Promise<GrantInfo> {
   const grantPath = getGrantPath(name);
-  
+
   try {
     const content = await fs.readFile(grantPath, "utf8");
     const expiresAt = Number.parseInt(content.trim(), 10);
-    
+
     if (!Number.isFinite(expiresAt)) {
       // Invalid grant file
       await revokeGrant(name);
       return { valid: false };
     }
-    
+
     const now = Math.floor(Date.now() / 1000);
-    
+
     if (expiresAt <= now) {
       // Expired grant
       await revokeGrant(name);
-      return { 
-        valid: false, 
+      return {
+        valid: false,
         expiresAt,
-        remainingMinutes: 0
+        remainingMinutes: 0,
       };
     }
-    
+
     const remainingSeconds = expiresAt - now;
     const remainingMinutes = Math.ceil(remainingSeconds / 60);
-    
+
     return {
       valid: true,
       expiresAt,
@@ -124,14 +126,14 @@ export async function checkGrant(name: string): Promise<GrantInfo> {
  */
 export async function writeGrant(name: string, ttlMinutes: number): Promise<void> {
   await ensureGrantsDir();
-  
+
   const now = Math.floor(Date.now() / 1000);
-  const expiresAt = now + (ttlMinutes * 60);
-  
+  const expiresAt = now + ttlMinutes * 60;
+
   const grantPath = getGrantPath(name);
-  await fs.writeFile(grantPath, String(expiresAt), { 
+  await fs.writeFile(grantPath, String(expiresAt), {
     encoding: "utf8",
-    mode: 0o644 
+    mode: 0o644,
   });
 }
 
@@ -141,7 +143,7 @@ export async function writeGrant(name: string, ttlMinutes: number): Promise<void
  */
 export async function revokeGrant(name: string): Promise<void> {
   const grantPath = getGrantPath(name);
-  
+
   try {
     await fs.unlink(grantPath);
   } catch {
@@ -157,23 +159,23 @@ export async function revokeGrant(name: string): Promise<void> {
 export async function listGrants(): Promise<Array<{ name: string; info: GrantInfo }>> {
   await ensureGrantsDir();
   const grantsDir = getGrantsDir();
-  
+
   try {
     const files = await fs.readdir(grantsDir);
-    const grantFiles = files.filter(f => f.endsWith(".grant"));
-    
+    const grantFiles = files.filter((f) => f.endsWith(".grant"));
+
     const results = await Promise.all(
       grantFiles.map(async (file) => {
         const name = file.replace(/\.grant$/, "");
         const info = await checkGrant(name);
         return { name, info };
-      })
+      }),
     );
-    
+
     // Automatic cleanup: revoke expired grants (checkGrant already does this)
     // This ensures the list reflects current state after cleanup
-    const validResults = results.filter(r => r.info.valid);
-    
+    const validResults = results.filter((r) => r.info.valid);
+
     return validResults;
   } catch {
     return [];
@@ -186,11 +188,9 @@ export async function listGrants(): Promise<Array<{ name: string; info: GrantInf
  */
 export async function cleanupExpiredGrants(): Promise<number> {
   const grants = await listGrants();
-  const expired = grants.filter(g => !g.info.valid);
-  
-  await Promise.all(
-    expired.map(g => revokeGrant(g.name))
-  );
-  
+  const expired = grants.filter((g) => !g.info.valid);
+
+  await Promise.all(expired.map((g) => revokeGrant(g.name)));
+
   return expired.length;
 }

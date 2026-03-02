@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { CredentialBroker } from "./credential-broker.js";
 import type { OpenClawConfig } from "../config/config.js";
+import { CredentialBroker } from "./credential-broker.js";
 
 // Mock getSecret to avoid real keychain access
 vi.mock("./index.js", () => ({
@@ -104,7 +104,7 @@ describe("CredentialBroker", () => {
     test("throws on invalid ref (no 'secret:' prefix)", async () => {
       const broker = new CredentialBroker(config);
       await expect(broker.resolve("test_token")).rejects.toThrow(
-        "Invalid credential reference: test_token (must start with \"secret:\")",
+        'Invalid credential reference: test_token (must start with "secret:")',
       );
     });
 
@@ -127,7 +127,9 @@ describe("CredentialBroker", () => {
 
     test("throws when secret not found", async () => {
       const broker = new CredentialBroker(config);
-      await expect(broker.resolve("secret:nonexistent")).rejects.toThrow("Secret not found: nonexistent");
+      await expect(broker.resolve("secret:nonexistent")).rejects.toThrow(
+        "Secret not found: nonexistent",
+      );
     });
   });
 
@@ -155,14 +157,17 @@ describe("CredentialBroker", () => {
       const broker = new CredentialBroker(config);
       const original = { command: "echo test", auth: { credentialRef: "secret:test_token" } };
       const result = await broker.inject("exec", original);
-      
+
       // Original unchanged
-      expect(original).toEqual({ command: "echo test", auth: { credentialRef: "secret:test_token" } });
-      
+      expect(original).toEqual({
+        command: "echo test",
+        auth: { credentialRef: "secret:test_token" },
+      });
+
       // Result is different reference
       expect(result).not.toBe(original);
       expect(result.auth).not.toBe(original.auth);
-      
+
       // Result has credential injected
       expect(result).toEqual({
         command: "echo test",
@@ -174,7 +179,7 @@ describe("CredentialBroker", () => {
       const broker = new CredentialBroker(config);
       const params = { credentialRef: "secret:api_key" };
       const result = await broker.inject("exec", params);
-      
+
       expect(result).toEqual({ value: "api-key-456" });
       expect(result).not.toHaveProperty("credentialRef");
     });
@@ -188,7 +193,7 @@ describe("CredentialBroker", () => {
         },
       };
       const result = await broker.inject("exec", params);
-      
+
       expect(result).toEqual({
         command: "curl",
         headers: {
@@ -206,7 +211,7 @@ describe("CredentialBroker", () => {
         ],
       };
       const result = await broker.inject("browser", params);
-      
+
       expect(result).toEqual({
         requests: [
           { url: "https://api.example.com", auth: { value: "api-key-456" } },
@@ -227,7 +232,7 @@ describe("CredentialBroker", () => {
         },
       };
       const result = await broker.inject("exec", params);
-      
+
       expect(result).toEqual({
         level1: {
           level2: {
@@ -250,7 +255,7 @@ describe("CredentialBroker", () => {
         },
       };
       const result = await broker.inject("exec", params);
-      
+
       expect(result).toEqual({
         command: "curl",
         timeout: 5000,

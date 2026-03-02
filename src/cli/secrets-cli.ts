@@ -1,16 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
+import { confirm } from "@clack/prompts";
 import type { Command } from "commander";
 import qrcode from "qrcode-terminal";
-import { confirm } from "@clack/prompts";
-import { danger } from "../globals.js";
-import { defaultRuntime } from "../runtime.js";
 import { loadConfig } from "../config/config.js";
 import { STATE_DIR } from "../config/paths.js";
-import { renderTable } from "../terminal/table.js";
-import { theme } from "../terminal/theme.js";
-import { formatDocsLink } from "../terminal/links.js";
-
+import { danger } from "../globals.js";
+import { defaultRuntime } from "../runtime.js";
+// Config auditing (upstream implementation)
+import { runSecretsApply } from "../secrets/apply.js";
+import { resolveSecretsAuditExitCode, runSecretsAudit } from "../secrets/audit.js";
+import { runSecretsConfigureInteractive } from "../secrets/configure.js";
 // Vault management (our implementation)
 import {
   deleteSecret,
@@ -22,13 +22,11 @@ import {
   setupTotp,
   type SecretTier,
 } from "../secrets/index.js";
-import { getRegistry } from "../secrets/registry.js";
-
-// Config auditing (upstream implementation)
-import { runSecretsApply } from "../secrets/apply.js";
-import { resolveSecretsAuditExitCode, runSecretsAudit } from "../secrets/audit.js";
-import { runSecretsConfigureInteractive } from "../secrets/configure.js";
 import { isSecretsApplyPlan, type SecretsApplyPlan } from "../secrets/plan.js";
+import { getRegistry } from "../secrets/registry.js";
+import { formatDocsLink } from "../terminal/links.js";
+import { renderTable } from "../terminal/table.js";
+import { theme } from "../terminal/theme.js";
 import { addGatewayClientOptions, callGatewayFromCli, type GatewayRpcOpts } from "./gateway-rpc.js";
 
 // ============================================================================
@@ -72,7 +70,9 @@ type SecretsApplyOptions = {
 // ============================================================================
 
 function parseTier(tier: string | undefined): SecretTier {
-  if (!tier) {return "controlled";}
+  if (!tier) {
+    return "controlled";
+  }
   const normalized = tier.toLowerCase();
   if (normalized === "open" || normalized === "controlled" || normalized === "restricted") {
     return normalized;
@@ -81,8 +81,12 @@ function parseTier(tier: string | undefined): SecretTier {
 }
 
 function formatGrantStatus(valid: boolean, expiresAt?: number, remainingMinutes?: number): string {
-  if (!valid || !expiresAt) {return theme.muted("—");}
-  if (expiresAt <= Date.now()) {return theme.error("expired");}
+  if (!valid || !expiresAt) {
+    return theme.muted("—");
+  }
+  if (expiresAt <= Date.now()) {
+    return theme.error("expired");
+  }
   if (remainingMinutes !== undefined) {
     const h = Math.floor(remainingMinutes / 60);
     const m = remainingMinutes % 60;
@@ -134,7 +138,7 @@ export function registerSecretsCli(program: Command) {
     .action(async (opts: SecretsOpts) => {
       try {
         const secretsList = await listSecrets();
-        
+
         if (opts.json) {
           defaultRuntime.log(JSON.stringify(secretsList, null, 2));
           return;
@@ -157,21 +161,24 @@ export function registerSecretsCli(program: Command) {
             ],
             rows: secretsList.map((s) => ({
               Name: s.name,
-              Tier: s.tier === "open" 
-                ? theme.success(s.tier) 
-                : s.tier === "restricted" 
-                  ? theme.error(s.tier) 
-                  : theme.warn(s.tier),
-              Grant: s.tier === "open"
-                ? theme.muted("always")
-                : s.grant.valid
-                  ? formatGrantStatus(s.grant.valid, s.grant.expiresAt, s.grant.remainingMinutes)
-                  : theme.error("none"),
-              Expires: s.tier === "open"
-                ? theme.muted("n/a")
-                : s.grant.expiresAt
-                  ? new Date(s.grant.expiresAt).toLocaleString()
-                  : theme.muted("—"),
+              Tier:
+                s.tier === "open"
+                  ? theme.success(s.tier)
+                  : s.tier === "restricted"
+                    ? theme.error(s.tier)
+                    : theme.warn(s.tier),
+              Grant:
+                s.tier === "open"
+                  ? theme.muted("always")
+                  : s.grant.valid
+                    ? formatGrantStatus(s.grant.valid, s.grant.expiresAt, s.grant.remainingMinutes)
+                    : theme.error("none"),
+              Expires:
+                s.tier === "open"
+                  ? theme.muted("n/a")
+                  : s.grant.expiresAt
+                    ? new Date(s.grant.expiresAt).toLocaleString()
+                    : theme.muted("—"),
             })),
           }),
         );
@@ -214,8 +221,8 @@ export function registerSecretsCli(program: Command) {
     .action(async (name: string, opts: SecretsOpts) => {
       try {
         const tier = parseTier(opts.tier);
-        const value = opts.value ?? await readStdin();
-        
+        const value = opts.value ?? (await readStdin());
+
         if (!value) {
           defaultRuntime.error(danger("Secret value cannot be empty."));
           defaultRuntime.exit(1);
@@ -266,14 +273,16 @@ export function registerSecretsCli(program: Command) {
         const totpCode = opts.totp ?? "";
         const ttlMinutes = opts.ttl ? parseInt(opts.ttl, 10) : undefined;
         const result = await grantSecret(name, totpCode, ttlMinutes);
-        
+
         if (opts.json) {
           defaultRuntime.log(JSON.stringify(result, null, 2));
           return;
         }
 
         defaultRuntime.log(theme.success(`Grant created for '${name}'.`));
-        defaultRuntime.log(`  ${theme.muted("Expires:")} ${new Date(result.expiresAt).toLocaleString()}`);
+        defaultRuntime.log(
+          `  ${theme.muted("Expires:")} ${new Date(result.expiresAt).toLocaleString()}`,
+        );
         defaultRuntime.log(`  ${theme.muted("Duration:")} ${result.ttlMinutes} minutes`);
       } catch (err) {
         defaultRuntime.error(danger(String(err)));
@@ -301,7 +310,7 @@ export function registerSecretsCli(program: Command) {
     .action(async (name: string, opts: SecretsOpts) => {
       try {
         const result = await setupTotp(name);
-        
+
         if (opts.json) {
           defaultRuntime.log(JSON.stringify(result, null, 2));
           return;
@@ -328,7 +337,7 @@ export function registerSecretsCli(program: Command) {
       try {
         await loadConfig();
         const registry = getRegistry();
-        
+
         if (opts.json) {
           defaultRuntime.log(JSON.stringify(registry, null, 2));
           return;
@@ -336,15 +345,19 @@ export function registerSecretsCli(program: Command) {
 
         defaultRuntime.log(`${theme.success("Secrets Registry:")}`);
         defaultRuntime.log(`  ${theme.muted("Open tier:")}        Always accessible`);
-        defaultRuntime.log(`  ${theme.muted("Controlled tier:")}  Requires grant (default TTL varies)`);
+        defaultRuntime.log(
+          `  ${theme.muted("Controlled tier:")}  Requires grant (default TTL varies)`,
+        );
         defaultRuntime.log(`  ${theme.muted("Restricted tier:")}  Requires grant (short TTL)`);
         defaultRuntime.log();
-        
+
         const auditLogPath = path.join(STATE_DIR, "audit", "credentials.jsonl");
         defaultRuntime.log(`${theme.success("Audit Logging:")}`);
         defaultRuntime.log(`  ${theme.muted("Log file:")}         ${auditLogPath}`);
-        defaultRuntime.log(`  ${theme.muted("Events logged:")}    credential access, grants, denials`);
-        
+        defaultRuntime.log(
+          `  ${theme.muted("Events logged:")}    credential access, grants, denials`,
+        );
+
         const secretsCount = registry.secrets.length;
         if (secretsCount > 0) {
           defaultRuntime.log();

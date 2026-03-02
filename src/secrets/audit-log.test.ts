@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
 import { mkdir, appendFile, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
 import os from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { auditLog, type AuditEntry } from "./audit-log.js";
 
 // Mock STATE_DIR to use temp directory for tests
@@ -88,7 +88,12 @@ describe("audit", () => {
       const entries: AuditEntry[] = [
         { event: "credential_accessed", name: "secret1", timestamp: 1000 },
         { event: "grant_created", name: "secret2", timestamp: 2000 },
-        { event: "credential_denied", name: "secret3", timestamp: 3000, details: { reason: "expired" } },
+        {
+          event: "credential_denied",
+          name: "secret3",
+          timestamp: 3000,
+          details: { reason: "expired" },
+        },
       ];
 
       for (const entry of entries) {
@@ -128,10 +133,10 @@ describe("audit", () => {
       const lines = content.trim().split("\n");
 
       expect(lines).toHaveLength(2);
-      
+
       const parsed0 = JSON.parse(lines[0]);
       const parsed1 = JSON.parse(lines[1]);
-      
+
       expect(parsed0.name).toBe("existing_secret");
       expect(parsed1.name).toBe("new_secret");
     });

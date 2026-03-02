@@ -1,7 +1,7 @@
 /**
  * TOTP (Time-based One-Time Password) validator.
  * Pure TypeScript implementation using Node.js crypto.
- * 
+ *
  * RFC 6238 compliant:
  * - HMAC-SHA1 based
  * - 6-digit codes
@@ -28,7 +28,7 @@ const BASE32_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 export function base32Decode(encoded: string): Buffer {
   // Normalize: uppercase, remove spaces and dashes
   const clean = encoded.toUpperCase().replace(/[\s\-]/g, "");
-  
+
   let bits = "";
   for (const char of clean) {
     const index = BASE32_CHARS.indexOf(char);
@@ -37,13 +37,13 @@ export function base32Decode(encoded: string): Buffer {
     }
     bits += index.toString(2).padStart(5, "0");
   }
-  
+
   // Convert bit string to bytes
   const bytes: number[] = [];
   for (let i = 0; i + 8 <= bits.length; i += 8) {
     bytes.push(Number.parseInt(bits.slice(i, i + 8), 2));
   }
-  
+
   return Buffer.from(bytes);
 }
 
@@ -62,22 +62,22 @@ function hmacSha1(key: Buffer, message: Buffer): Buffer {
  */
 function generateTotpForCounter(secret: string, counter: number): string {
   const key = base32Decode(secret);
-  
+
   // Create 8-byte counter buffer (big-endian)
   const counterBuffer = Buffer.alloc(8);
   counterBuffer.writeBigUInt64BE(BigInt(counter));
-  
+
   // Generate HMAC
   const hmac = hmacSha1(key, counterBuffer);
-  
+
   // Dynamic truncation (RFC 4226)
   const offset = hmac[hmac.length - 1]! & 0x0f;
-  const binary = 
+  const binary =
     ((hmac[offset]! & 0x7f) << 24) |
-    ((hmac[offset + 1]!) << 16) |
-    ((hmac[offset + 2]!) << 8) |
-    (hmac[offset + 3]!);
-  
+    (hmac[offset + 1]! << 16) |
+    (hmac[offset + 2]! << 8) |
+    hmac[offset + 3]!;
+
   // Generate 6-digit code
   const code = binary % Math.pow(10, CODE_DIGITS);
   return code.toString().padStart(CODE_DIGITS, "0");
@@ -98,31 +98,31 @@ export function generateTotp(secret: string): string {
  * Validate a TOTP code against a secret.
  * Allows for ±1 time step drift (±30 seconds).
  * Uses timing-safe comparison to prevent timing attacks.
- * 
+ *
  * @param secret Base32-encoded secret key
  * @param code 6-digit code to validate
  * @returns true if code is valid
  */
 export function validateTotp(secret: string, code: string): boolean {
   const cleanCode = code.trim().replace(/\s/g, "");
-  
+
   if (cleanCode.length !== CODE_DIGITS) {
     return false;
   }
-  
+
   if (!/^\d+$/.test(cleanCode)) {
     return false;
   }
-  
+
   const now = Math.floor(Date.now() / 1000);
   const currentCounter = Math.floor(now / TIME_STEP);
-  
+
   // Check current time step and ±DRIFT_STEPS
   for (let drift = -DRIFT_STEPS; drift <= DRIFT_STEPS; drift++) {
     const counter = currentCounter + drift;
     try {
       const expected = generateTotpForCounter(secret, counter);
-      
+
       // Timing-safe comparison: both buffers must be same length
       if (expected.length === cleanCode.length) {
         const expectedBuf = Buffer.from(expected, "utf8");
@@ -136,7 +136,7 @@ export function validateTotp(secret: string, code: string): boolean {
       continue;
     }
   }
-  
+
   return false;
 }
 
@@ -146,30 +146,30 @@ export function validateTotp(secret: string, code: string): boolean {
  * Uses timing-safe comparison to prevent timing attacks.
  */
 export function validateTotpCustom(
-  secret: string, 
+  secret: string,
   code: string,
   options?: {
     timeStep?: number;
     drift?: number;
     timestamp?: number; // Unix timestamp (defaults to now)
-  }
+  },
 ): boolean {
   const cleanCode = code.trim().replace(/\s/g, "");
   const timeStep = options?.timeStep ?? TIME_STEP;
   const drift = options?.drift ?? DRIFT_STEPS;
   const timestamp = options?.timestamp ?? Math.floor(Date.now() / 1000);
-  
+
   if (cleanCode.length !== CODE_DIGITS || !/^\d+$/.test(cleanCode)) {
     return false;
   }
-  
+
   const currentCounter = Math.floor(timestamp / timeStep);
-  
+
   for (let d = -drift; d <= drift; d++) {
     const counter = currentCounter + d;
     try {
       const expected = generateTotpForCounter(secret, counter);
-      
+
       // Timing-safe comparison
       if (expected.length === cleanCode.length) {
         const expectedBuf = Buffer.from(expected, "utf8");
@@ -182,6 +182,6 @@ export function validateTotpCustom(
       continue;
     }
   }
-  
+
   return false;
 }

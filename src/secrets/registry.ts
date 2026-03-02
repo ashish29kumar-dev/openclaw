@@ -3,8 +3,8 @@
  * Reads secret definitions from openclaw.json under `secrets.registry`.
  */
 
-import type { OpenClawConfig } from "../config/types.js";
 import { loadConfig } from "../config/config.js";
+import type { OpenClawConfig } from "../config/types.js";
 
 /**
  * Secret access tier.
@@ -18,10 +18,10 @@ export interface SecretDefinition {
   name: string;
   tier: SecretTier;
   description?: string;
-  ttl?: number;        // Override default TTL (minutes)
-  maxTtl?: number;     // Override max TTL (minutes)
-  type?: string;       // Secret type (e.g., "api_key", "github_pat")
-  hint?: string;       // Human-readable description for agent
+  ttl?: number; // Override default TTL (minutes)
+  maxTtl?: number; // Override max TTL (minutes)
+  type?: string; // Secret type (e.g., "api_key", "github_pat")
+  hint?: string; // Human-readable description for agent
   capabilities?: string[]; // What this secret can do
   /**
    * OS-level agent blind: secret lives in a separate user keychain (sirbam's
@@ -40,8 +40,8 @@ export interface SecretDefinition {
  */
 export interface TierConfig {
   tier: SecretTier;
-  defaultTtl: number;   // minutes (0 = unlimited)
-  maxTtl: number;       // minutes (0 = unlimited)
+  defaultTtl: number; // minutes (0 = unlimited)
+  maxTtl: number; // minutes (0 = unlimited)
   requiresApproval: boolean;
   description: string;
 }
@@ -52,22 +52,22 @@ export interface TierConfig {
 const DEFAULT_TIER_CONFIGS: Record<SecretTier, TierConfig> = {
   open: {
     tier: "open",
-    defaultTtl: 0,        // Unlimited
-    maxTtl: 0,            // Unlimited
+    defaultTtl: 0, // Unlimited
+    maxTtl: 0, // Unlimited
     requiresApproval: false,
     description: "Public, read-only, low-risk secrets (no approval needed)",
   },
   controlled: {
     tier: "controlled",
-    defaultTtl: 240,      // 4 hours
-    maxTtl: 480,          // 8 hours
+    defaultTtl: 240, // 4 hours
+    maxTtl: 480, // 8 hours
     requiresApproval: true,
     description: "Moderate risk, session-scoped secrets (TOTP once per session)",
   },
   restricted: {
     tier: "restricted",
-    defaultTtl: 15,       // 15 minutes
-    maxTtl: 60,           // 1 hour
+    defaultTtl: 15, // 15 minutes
+    maxTtl: 60, // 1 hour
     requiresApproval: true,
     description: "High risk, write/admin access (TOTP each time)",
   },
@@ -80,20 +80,21 @@ const DEFAULT_TIER_CONFIGS: Record<SecretTier, TierConfig> = {
  */
 export function getRegistry(config?: OpenClawConfig): SecretDefinition[] {
   const cfg = config ?? loadConfig();
-  
+
   // Read from config.secrets.registry
   const registry = (cfg as any).secrets?.registry;
-  
+
   if (!Array.isArray(registry)) {
     return [];
   }
-  
+
   return registry
-    .filter((entry: any) => 
-      typeof entry === "object" && 
-      entry !== null &&
-      typeof entry.name === "string" &&
-      typeof entry.tier === "string"
+    .filter(
+      (entry: any) =>
+        typeof entry === "object" &&
+        entry !== null &&
+        typeof entry.name === "string" &&
+        typeof entry.tier === "string",
     )
     .map((entry: any) => ({
       name: entry.name,
@@ -113,12 +114,9 @@ export function getRegistry(config?: OpenClawConfig): SecretDefinition[] {
  * @param config OpenClaw configuration (optional)
  * @returns Secret definition or null if not found
  */
-export function getSecretDef(
-  name: string, 
-  config?: OpenClawConfig
-): SecretDefinition | null {
+export function getSecretDef(name: string, config?: OpenClawConfig): SecretDefinition | null {
   const registry = getRegistry(config);
-  return registry.find(s => s.name === name) ?? null;
+  return registry.find((s) => s.name === name) ?? null;
 }
 
 /**
@@ -127,16 +125,13 @@ export function getSecretDef(
  * @param secretDef Optional secret definition for overrides
  * @returns Tier configuration
  */
-export function getTierConfig(
-  tier: SecretTier,
-  secretDef?: SecretDefinition
-): TierConfig {
+export function getTierConfig(tier: SecretTier, secretDef?: SecretDefinition): TierConfig {
   const base = DEFAULT_TIER_CONFIGS[tier];
-  
+
   if (!secretDef) {
     return base;
   }
-  
+
   // Apply secret-specific overrides
   return {
     ...base,
@@ -158,11 +153,17 @@ export function getAllTierConfigs(): Record<SecretTier, TierConfig> {
  */
 export function normalizeTier(tier: string): SecretTier {
   const normalized = tier.toLowerCase().trim();
-  
-  if (normalized === "open") {return "open";}
-  if (normalized === "controlled") {return "controlled";}
-  if (normalized === "restricted") {return "restricted";}
-  
+
+  if (normalized === "open") {
+    return "open";
+  }
+  if (normalized === "controlled") {
+    return "controlled";
+  }
+  if (normalized === "restricted") {
+    return "restricted";
+  }
+
   // Default to most restrictive
   return "restricted";
 }
@@ -184,15 +185,15 @@ export function requiresApproval(tier: SecretTier): boolean {
 export function capTtl(
   tier: SecretTier,
   requestedTtl: number,
-  secretDef?: SecretDefinition
+  secretDef?: SecretDefinition,
 ): number {
   const config = getTierConfig(tier, secretDef);
-  
+
   // If unlimited (0), allow any value
   if (config.maxTtl === 0) {
     return requestedTtl;
   }
-  
+
   // Cap to max
   return Math.min(requestedTtl, config.maxTtl);
 }
@@ -203,10 +204,7 @@ export function capTtl(
  * @param secretDef Optional secret definition for custom TTL
  * @returns Default TTL in minutes
  */
-export function getDefaultTtl(
-  tier: SecretTier,
-  secretDef?: SecretDefinition
-): number {
+export function getDefaultTtl(tier: SecretTier, secretDef?: SecretDefinition): number {
   const config = getTierConfig(tier, secretDef);
   return config.defaultTtl;
 }
@@ -222,20 +220,18 @@ export function isRegistered(name: string, config?: OpenClawConfig): boolean {
  * List all registered secret names.
  */
 export function listSecretNames(config?: OpenClawConfig): string[] {
-  return getRegistry(config).map(s => s.name);
+  return getRegistry(config).map((s) => s.name);
 }
 
 /**
  * Get secrets grouped by tier.
  */
-export function getSecretsByTier(
-  config?: OpenClawConfig
-): Record<SecretTier, SecretDefinition[]> {
+export function getSecretsByTier(config?: OpenClawConfig): Record<SecretTier, SecretDefinition[]> {
   const registry = getRegistry(config);
-  
+
   return {
-    open: registry.filter(s => s.tier === "open"),
-    controlled: registry.filter(s => s.tier === "controlled"),
-    restricted: registry.filter(s => s.tier === "restricted"),
+    open: registry.filter((s) => s.tier === "open"),
+    controlled: registry.filter((s) => s.tier === "controlled"),
+    restricted: registry.filter((s) => s.tier === "restricted"),
   };
 }

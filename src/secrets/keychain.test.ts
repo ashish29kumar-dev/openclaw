@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
 import * as child_process from "node:child_process";
 import * as os from "node:os";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   detectPlatform,
   keychainDelete,
@@ -54,7 +54,7 @@ describe("keychain module", () => {
     test("returns unsupported for other platforms", () => {
       mockedPlatform.mockReturnValue("freebsd");
       expect(detectPlatform()).toBe("unsupported");
-      
+
       mockedPlatform.mockReturnValue("aix");
       expect(detectPlatform()).toBe("unsupported");
     });
@@ -79,7 +79,7 @@ describe("keychain module", () => {
       expect(mockedExec).toHaveBeenCalledWith(
         expect.stringContaining("security find-generic-password"),
         expect.any(Object),
-        expect.any(Function)
+        expect.any(Function),
       );
     });
 
@@ -95,17 +95,19 @@ describe("keychain module", () => {
 
       const call = mockedExec.mock.calls[0];
       const command = call[0] as string;
-      
+
       expect(command).toContain("security find-generic-password");
-      expect(command).toContain("-s \"openclaw-secrets\"");
-      expect(command).toContain("-a \"mykey\""); // Sanitized (dash removed)
+      expect(command).toContain('-s "openclaw-secrets"');
+      expect(command).toContain('-a "mykey"'); // Sanitized (dash removed)
       expect(command).toContain("-w");
     });
 
     test("returns null when secret not found on macOS", async () => {
       mockedExec.mockImplementation((cmd, options, callback) => {
         if (typeof callback === "function") {
-          const error = new Error("security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.");
+          const error = new Error(
+            "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.",
+          );
           callback(error as any, { stdout: "", stderr: "" } as any, "");
         }
         return {} as any;
@@ -128,9 +130,9 @@ describe("keychain module", () => {
 
       const call = mockedExec.mock.calls[0];
       const command = call[0] as string;
-      
+
       // Should strip dangerous characters
-      expect(command).toContain("-a \"mykey@\"");
+      expect(command).toContain('-a "mykey@"');
     });
   });
 
@@ -175,15 +177,15 @@ describe("keychain module", () => {
 
       await keychainSet("my-key", "my-value");
 
-      const addCall = mockedExec.mock.calls.find(call => 
-        (call[0] as string).includes("add-generic-password")
+      const addCall = mockedExec.mock.calls.find((call) =>
+        (call[0] as string).includes("add-generic-password"),
       );
-      
+
       expect(addCall).toBeDefined();
       const command = addCall![0] as string;
       expect(command).toContain("security add-generic-password");
-      expect(command).toContain("-s \"openclaw-secrets\"");
-      expect(command).toContain("-a \"mykey\"");
+      expect(command).toContain('-s "openclaw-secrets"');
+      expect(command).toContain('-a "mykey"');
       expect(command).toContain("-w");
       expect(command).toContain("-U"); // Update flag
     });
@@ -198,11 +200,11 @@ describe("keychain module", () => {
 
       await keychainSet("test", "secret123");
 
-      const addCall = mockedExec.mock.calls.find(call => 
-        (call[0] as string).includes("add-generic-password")
+      const addCall = mockedExec.mock.calls.find((call) =>
+        (call[0] as string).includes("add-generic-password"),
       );
       const options = addCall![1] as any;
-      
+
       expect(options.input).toBe("secret123");
     });
   });
@@ -225,7 +227,7 @@ describe("keychain module", () => {
       expect(mockedExec).toHaveBeenCalledWith(
         expect.stringContaining("security delete-generic-password"),
         expect.any(Object),
-        expect.any(Function)
+        expect.any(Function),
       );
     });
 
@@ -261,8 +263,8 @@ describe("keychain module", () => {
       const call = mockedExec.mock.calls[0];
       const command = call[0] as string;
       expect(command).toContain("secret-tool lookup");
-      expect(command).toContain("service \"openclaw-secrets\"");
-      expect(command).toContain("account \"linuxkey\"");
+      expect(command).toContain('service "openclaw-secrets"');
+      expect(command).toContain('account "linuxkey"');
     });
 
     test("returns null when secret not found on Linux", async () => {
@@ -298,10 +300,10 @@ describe("keychain module", () => {
       const call = mockedExec.mock.calls[0];
       const command = call[0] as string;
       expect(command).toContain("secret-tool store");
-      expect(command).toContain("--label=\"openclaw-secrets: linuxkey\"");
-      expect(command).toContain("service \"openclaw-secrets\"");
-      expect(command).toContain("account \"linuxkey\"");
-      
+      expect(command).toContain('--label="openclaw-secrets: linuxkey"');
+      expect(command).toContain('service "openclaw-secrets"');
+      expect(command).toContain('account "linuxkey"');
+
       const options = call[1] as any;
       expect(options.input).toBe("linux-value");
     });
@@ -325,8 +327,8 @@ describe("keychain module", () => {
       const call = mockedExec.mock.calls[0];
       const command = call[0] as string;
       expect(command).toContain("secret-tool clear");
-      expect(command).toContain("service \"openclaw-secrets\"");
-      expect(command).toContain("account \"linuxkey\"");
+      expect(command).toContain('service "openclaw-secrets"');
+      expect(command).toContain('account "linuxkey"');
     });
   });
 
@@ -406,10 +408,10 @@ describe("keychain module", () => {
 
       await keychainSet("test", "secret456");
 
-      const setCall = mockedExec.mock.calls.find(call => 
-        (call[0] as string).includes("cmdkey /generic")
+      const setCall = mockedExec.mock.calls.find((call) =>
+        (call[0] as string).includes("cmdkey /generic"),
       );
-      
+
       expect(setCall).toBeDefined();
       const options = setCall![1] as any;
       expect(options.input).toBe("secret456");
@@ -552,7 +554,7 @@ describe("keychain module", () => {
       const call = mockedExec.mock.calls[0];
       const command = call[0] as string;
       // All dangerous chars stripped, should leave empty or minimal chars
-      expect(command).toContain("-a \"\"");
+      expect(command).toContain('-a ""');
     });
   });
 });

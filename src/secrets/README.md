@@ -15,14 +15,15 @@ Secure credential management with OS keychain storage, TOTP 2FA approval gates, 
 
 ## Security Modes
 
-| Mode | Agent Sees Values? | TOTP Behavior | Use Case |
-|------|-------------------|---------------|----------|
-| `legacy` | Yes | Per tier | Backward compatible (default) |
-| `yolo` | Yes | Never | Development/testing |
-| `balanced` | No (metadata) | Session-based | Production recommended |
-| `strict` | No (metadata) | Per-action | High-security environments |
+| Mode       | Agent Sees Values? | TOTP Behavior | Use Case                      |
+| ---------- | ------------------ | ------------- | ----------------------------- |
+| `legacy`   | Yes                | Per tier      | Backward compatible (default) |
+| `yolo`     | Yes                | Never         | Development/testing           |
+| `balanced` | No (metadata)      | Session-based | Production recommended        |
+| `strict`   | No (metadata)      | Per-action    | High-security environments    |
 
 Configure in `openclaw.json`:
+
 ```json
 {
   "security": {
@@ -56,6 +57,7 @@ openclaw elevate <totp-code> <command>                      # TOTP-gated sudo
 The `secrets` tool supports actions: `get`, `request`, `status`, `list`, `resolve`.
 
 In `balanced`/`strict` modes, `get` returns metadata only:
+
 ```
 ✅ Secret available: github_token (expires in 3h 42m)
 Type: github_pat
@@ -64,6 +66,7 @@ Reference: secret:github_token
 ```
 
 The `resolve` action returns a `credentialRef` string for use in other tool calls:
+
 ```
 Use credentialRef: "secret:github_token" in tool parameters
 ```
@@ -110,6 +113,7 @@ sudo bash scripts/migrate-to-service-account.sh
 ```
 
 This creates an `openclaw` system user with:
+
 - No login shell, no sudo, no admin privileges
 - Grants directory owned by your human user (AI can't self-approve)
 - System service (launchd on macOS, systemd on Linux)

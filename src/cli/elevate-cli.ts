@@ -1,7 +1,7 @@
-import type { Command } from "commander";
 import { spawn } from "node:child_process";
-import { checkGrant, grantSecret } from "../secrets/index.js";
+import type { Command } from "commander";
 import { defaultRuntime } from "../runtime.js";
+import { checkGrant, grantSecret } from "../secrets/index.js";
 import { theme } from "../terminal/theme.js";
 import { withProgress } from "./progress.js";
 
@@ -80,7 +80,9 @@ export function registerElevateCli(program: Command) {
               defaultRuntime.log(
                 `${theme.success("✓")} Elevated access granted for ${ELEVATED_GRANT_TTL_MINUTES} minutes`,
               );
-              defaultRuntime.log(`${theme.muted("Executing:")} ${theme.command(command.join(" "))}`);
+              defaultRuntime.log(
+                `${theme.muted("Executing:")} ${theme.command(command.join(" "))}`,
+              );
               defaultRuntime.log("");
             }
 
@@ -132,7 +134,9 @@ export function registerElevateCli(program: Command) {
         } else {
           defaultRuntime.error(`${theme.error("✗")} No valid elevated session grant`);
           defaultRuntime.error(
-            theme.muted(`Hint: Use ${theme.command(`openclaw elevate exec <totp> ${command.join(" ")}`)} to create one`),
+            theme.muted(
+              `Hint: Use ${theme.command(`openclaw elevate exec <totp> ${command.join(" ")}`)} to create one`,
+            ),
           );
         }
         defaultRuntime.exit(1);
@@ -140,7 +144,8 @@ export function registerElevateCli(program: Command) {
       }
 
       // Calculate remaining time
-      const remaining = grantStatus.status === "valid" ? Math.ceil(grantStatus.remaining / 60000) : 0;
+      const remaining =
+        grantStatus.status === "valid" ? Math.ceil(grantStatus.remaining / 60000) : 0;
       if (!opts.json) {
         defaultRuntime.log(
           `${theme.success("✓")} Using elevated session (${theme.muted(`${remaining}m remaining`)})`,
@@ -165,7 +170,7 @@ export function registerElevateCli(program: Command) {
         elevate.help();
         return;
       }
-      
+
       // If totpCode looks like a 6-digit code, treat as elevate exec
       if (/^\d{6}$/.test(totpCode)) {
         try {

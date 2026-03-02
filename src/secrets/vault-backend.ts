@@ -1,6 +1,6 @@
 /**
  * Vault Backend Abstraction for OpenClaw Secrets.
- * 
+ *
  * Provides a unified interface for multiple secret storage backends:
  * - keychain (default): OS keychain via existing implementation
  * - 1password: 1Password CLI (future)
@@ -17,23 +17,23 @@ import { getRegistry } from "./registry.js";
 export interface VaultBackend {
   /** Backend name for logging and error messages. */
   name: string;
-  
+
   /**
    * Store a secret in the backend.
    */
   set(name: string, value: string): Promise<void>;
-  
+
   /**
    * Retrieve a secret from the backend.
    * @returns Value or null if not found
    */
   get(name: string): Promise<string | null>;
-  
+
   /**
    * Delete a secret from the backend.
    */
   delete(name: string): Promise<void>;
-  
+
   /**
    * List all secret names in the backend.
    */
@@ -45,19 +45,19 @@ export interface VaultBackend {
  */
 class KeychainBackend implements VaultBackend {
   name = "keychain";
-  
+
   async set(name: string, value: string): Promise<void> {
     await keychainSet(name, value);
   }
-  
+
   async get(name: string): Promise<string | null> {
     return await keychainGet(name);
   }
-  
+
   async delete(name: string): Promise<void> {
     await keychainDelete(name);
   }
-  
+
   async list(): Promise<string[]> {
     // Keychain doesn't support list, use registry
     const registry = getRegistry();

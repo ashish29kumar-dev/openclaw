@@ -16,11 +16,13 @@ This document describes recovery procedures for common failure scenarios in the 
 ## Grant File Corruption
 
 ### Symptoms
+
 - Error: `Failed to parse grant file <name>.json`
 - Controlled/restricted tier secrets fail to load despite recent approval
 - JSON syntax errors in grant files
 
 ### Root Cause
+
 - Filesystem corruption (power loss, disk failure)
 - Partial write during grant creation
 - Manual editing of grant files (unsupported)
@@ -28,6 +30,7 @@ This document describes recovery procedures for common failure scenarios in the 
 ### Recovery Steps
 
 **Option 1: Delete and Re-Grant (Recommended)**
+
 ```bash
 # 1. Identify corrupted grant file
 cd ~/.openclaw/grants/
@@ -45,6 +48,7 @@ openclaw secrets list
 ```
 
 **Option 2: Manual Repair (Advanced)**
+
 ```bash
 # 1. Backup corrupted file
 cp my-secret.json my-secret.json.bak
@@ -68,11 +72,13 @@ openclaw secrets get my-secret
 ```
 
 ### Prevention
+
 - Use battery backup (UPS) for workstations
 - Enable filesystem journaling (ext4, APFS, NTFS)
 - Avoid manual editing of grant files
 
 ### Data Loss Impact
+
 **NONE** — Grant files contain only metadata (secret names, timestamps). Secret values remain intact in OS keychain. Re-granting creates a new time-limited approval with fresh TTL.
 
 ---
@@ -80,11 +86,13 @@ openclaw secrets get my-secret
 ## Partial Migration
 
 ### Symptoms
+
 - Migration script interrupted mid-execution
 - Some files migrated to `openclaw` user, others still owned by original user
 - OpenClaw fails to start after incomplete migration
 
 ### Root Cause
+
 - User cancelled migration script (Ctrl+C)
 - Script failure due to permission errors
 - System reboot during migration
@@ -92,6 +100,7 @@ openclaw secrets get my-secret
 ### Recovery Steps
 
 **Option 1: Resume Migration (Idempotent)**
+
 ```bash
 # Migration script is safe to re-run
 sudo bash scripts/migrate-to-service-account.sh
@@ -104,6 +113,7 @@ sudo bash scripts/migrate-to-service-account.sh
 ```
 
 **Option 2: Full Rollback**
+
 ```bash
 # Revert to original user-based configuration
 sudo bash scripts/rollback-to-user.sh
@@ -112,6 +122,7 @@ sudo bash scripts/rollback-to-user.sh
 ```
 
 ### Verification
+
 ```bash
 # Check ownership of key directories
 ls -la /opt/openclaw/.openclaw/
@@ -125,6 +136,7 @@ openclaw gateway status
 ```
 
 ### Migration Script Safety Features
+
 - **Idempotent:** Safe to run multiple times
 - **State Checks:** Verifies prerequisites before each step
 - **Preserves Data:** Only changes ownership, never deletes files
@@ -135,6 +147,7 @@ openclaw gateway status
 ## Keychain Failure
 
 ### Symptoms
+
 - Error: `Failed to access OS keychain: <error>`
 - `openclaw secrets get` returns "keychain unavailable"
 - Secrets commands timeout or hang
@@ -142,22 +155,26 @@ openclaw gateway status
 ### Root Causes
 
 #### macOS
+
 - Keychain locked (requires user authentication)
 - `security` command-line tool missing or broken
 - ACL permissions prevent `openclaw` process access
 
 #### Linux
+
 - `libsecret` not installed (`libsecret-1-0`, `libsecret-tools`)
 - Keyring daemon not running (`gnome-keyring-daemon`, `kwallet`)
 - D-Bus session unavailable for keyring communication
 
 #### Windows
+
 - Windows Credential Manager service stopped
 - PowerShell execution policy prevents credential access
 
 ### Recovery Steps
 
 **macOS:**
+
 ```bash
 # 1. Verify keychain is unlocked
 security unlock-keychain ~/Library/Keychains/login.keychain-db
@@ -175,6 +192,7 @@ openclaw gateway restart
 ```
 
 **Linux:**
+
 ```bash
 # 1. Install libsecret if missing
 sudo apt-get install libsecret-1-0 libsecret-tools  # Debian/Ubuntu
@@ -194,6 +212,7 @@ secret-tool clear service openclaw username test
 ```
 
 **Windows:**
+
 ```powershell
 # 1. Check Credential Manager service
 Get-Service -Name "VaultSvc" | Select-Object Status, StartType
@@ -207,6 +226,7 @@ cmdkey /delete:"openclaw:test"
 ```
 
 ### Fallback: Re-Add Secrets
+
 If keychain is unrecoverable, secrets must be re-added:
 
 ```bash
@@ -226,9 +246,11 @@ secret-tool lookup service openclaw name my-api-key
 ```
 
 ### Data Loss Impact
+
 **POTENTIALLY HIGH** — If keychain entries are deleted or corrupted, secret values are lost. Grant files and audit logs remain intact, but secrets must be manually re-entered. **No plaintext backup exists by design.**
 
 ### Prevention
+
 - Regular keychain backups (macOS: Time Machine, Linux: export keyring)
 - Document secret sources for easy re-entry if needed
 - Consider using enterprise secret manager (1Password, Vault) as primary vault backend (future feature)
@@ -238,6 +260,7 @@ secret-tool lookup service openclaw name my-api-key
 ## Full Rollback
 
 ### Use Case
+
 - Disable secrets management subsystem entirely
 - Revert to legacy credential handling (direct tool parameters)
 - Troubleshooting after migration issues
@@ -245,11 +268,13 @@ secret-tool lookup service openclaw name my-api-key
 ### Rollback Steps
 
 **Step 1: Stop OpenClaw Gateway**
+
 ```bash
 openclaw gateway stop
 ```
 
 **Step 2: Remove Configuration**
+
 ```bash
 # Edit openclaw.json
 nano ~/.openclaw/openclaw.json
@@ -266,6 +291,7 @@ nano ~/.openclaw/openclaw.json
 ```
 
 **Step 3: (Optional) Remove Grant Files**
+
 ```bash
 # Grant files are inert without configuration, but can be removed
 rm -rf ~/.openclaw/grants/
@@ -276,12 +302,14 @@ mv ~/.openclaw/grants/ ~/.openclaw/archive/grants-$(date +%Y%m%d)/
 ```
 
 **Step 4: Restart Gateway**
+
 ```bash
 openclaw gateway start
 openclaw gateway status
 ```
 
 ### Verification
+
 ```bash
 # Confirm secrets CLI reports disabled
 openclaw secrets info
@@ -293,16 +321,17 @@ openclaw --tool browser --action status
 
 ### What Happens to Secrets?
 
-| Component | After Rollback |
-|-----------|----------------|
-| **Keychain Entries** | Persist but unused (safe to delete manually) |
-| **Grant Files** | Ignored by OpenClaw (safe to delete) |
-| **Audit Logs** | Persist in `audit/credentials.jsonl` (safe to archive) |
-| **TOTP Seed** | Remains in authenticator app (safe to delete from app) |
+| Component            | After Rollback                                         |
+| -------------------- | ------------------------------------------------------ |
+| **Keychain Entries** | Persist but unused (safe to delete manually)           |
+| **Grant Files**      | Ignored by OpenClaw (safe to delete)                   |
+| **Audit Logs**       | Persist in `audit/credentials.jsonl` (safe to archive) |
+| **TOTP Seed**        | Remains in authenticator app (safe to delete from app) |
 
 **Zero Impact on Existing Functionality** — Legacy credential handling resumes immediately. No data loss, no migration required.
 
 ### Re-Enabling Secrets Management
+
 ```bash
 # Restore configuration in openclaw.json
 nano ~/.openclaw/openclaw.json
@@ -321,6 +350,7 @@ openclaw secrets list
 ## TOTP Seed Loss
 
 ### Symptoms
+
 - Authenticator app deleted or reset
 - New phone without TOTP migration
 - Unable to generate valid TOTP codes for grant approvals
@@ -328,6 +358,7 @@ openclaw secrets list
 ### Recovery Steps
 
 **Re-Generate TOTP Seed:**
+
 ```bash
 # 1. Run setup command (generates new seed)
 openclaw secrets setup-totp
@@ -344,9 +375,11 @@ openclaw secrets list
 ```
 
 ### Data Loss Impact
+
 **NONE** — Old TOTP codes become invalid, new codes work immediately. Existing grants created with old TOTP codes remain valid until TTL expires. Secret values in keychain are unaffected.
 
 ### Prevention
+
 - Use authenticator app with cloud backup (Authy, 1Password)
 - Save TOTP seed during initial setup (store securely, not in plaintext)
 - Test TOTP regularly to ensure authenticator app is functional
@@ -356,12 +389,14 @@ openclaw secrets list
 ## Audit Log Recovery
 
 ### Symptoms
+
 - `credentials.jsonl` deleted or corrupted
 - Unable to review credential access history
 
 ### Recovery Steps
 
 **Corrupted Audit Log:**
+
 ```bash
 # 1. Archive corrupted log
 mv ~/.openclaw/audit/credentials.jsonl ~/.openclaw/audit/credentials.jsonl.corrupt
@@ -375,6 +410,7 @@ tail -n 5 ~/.openclaw/audit/credentials.jsonl
 ```
 
 **Deleted Audit Log:**
+
 ```bash
 # No recovery possible — audit logs are append-only JSONL
 # New log created automatically on next credential access
@@ -383,9 +419,11 @@ ls -la ~/.openclaw/audit/credentials.jsonl
 ```
 
 ### Data Loss Impact
+
 **LOW** — Audit logs are informational only (forensic/compliance). Loss does not affect operational capabilities. New entries are logged immediately after recovery.
 
 ### Prevention
+
 - Regular backups of `audit/` directory
 - Rotate and archive old audit logs periodically
 - Consider centralized logging (syslog, CloudWatch) for audit trail preservation
@@ -395,6 +433,7 @@ ls -la ~/.openclaw/audit/credentials.jsonl
 ## Emergency Procedures
 
 ### Complete System Reinstall
+
 If OpenClaw must be completely removed and reinstalled:
 
 ```bash
@@ -442,6 +481,6 @@ For issues not covered in this guide:
 
 ## Revision History
 
-| Date | Version | Changes | Author |
-|------|---------|---------|--------|
-| 2026-02-26 | 1.0 | Initial recovery guide for PR #27275 security review | Ratchet (Bamwerks) |
+| Date       | Version | Changes                                              | Author             |
+| ---------- | ------- | ---------------------------------------------------- | ------------------ |
+| 2026-02-26 | 1.0     | Initial recovery guide for PR #27275 security review | Ratchet (Bamwerks) |

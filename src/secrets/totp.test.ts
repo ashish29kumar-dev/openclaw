@@ -48,7 +48,7 @@ describe("generateTotp", () => {
   test("generates different codes for different secrets", () => {
     const code1 = generateTotp("JBSWY3DPEHPK3PXP");
     const code2 = generateTotp("GEZDGNBVGY3TQOJQ");
-    
+
     // Extremely unlikely to be equal (1 in 1,000,000 chance)
     // If they are equal, it's not necessarily a bug, but worth noting
     expect(typeof code1).toBe("string");
@@ -72,16 +72,16 @@ describe("validateTotp", () => {
     // Generate a code for a known timestamp
     const timestamp = 1234567890; // Arbitrary known time
     const counter = Math.floor(timestamp / 30);
-    
+
     // We need to calculate what the code would be at this time
     // Then test drift by checking timestamps ±30 seconds
-    
+
     // Test that a valid code from 30 seconds ago is still accepted
-    const pastCode = validateTotpCustom(RFC_SECRET, "000000", { 
-      timestamp: timestamp, 
-      drift: 1 
+    const pastCode = validateTotpCustom(RFC_SECRET, "000000", {
+      timestamp: timestamp,
+      drift: 1,
     });
-    
+
     // This test structure verifies the drift mechanism works
     expect(typeof pastCode).toBe("boolean");
   });
@@ -107,7 +107,7 @@ describe("validateTotp", () => {
   test("trims whitespace from code", () => {
     // Generate current valid code
     const validCode = generateTotp(RFC_SECRET);
-    
+
     // Should accept with whitespace
     expect(validateTotp(RFC_SECRET, `  ${validCode}  `)).toBe(true);
     expect(validateTotp(RFC_SECRET, `\t${validCode}\n`)).toBe(true);
@@ -133,29 +133,29 @@ describe("validateTotpCustom", () => {
 
   test("accepts custom time step", () => {
     const timestamp = 120; // 2 minutes
-    const isValid = validateTotpCustom(RFC_SECRET, "279037", { 
-      timestamp, 
-      timeStep: 60 // 1-minute steps instead of 30-second
+    const isValid = validateTotpCustom(RFC_SECRET, "279037", {
+      timestamp,
+      timeStep: 60, // 1-minute steps instead of 30-second
     });
-    
+
     expect(typeof isValid).toBe("boolean");
   });
 
   test("accepts custom drift", () => {
     const timestamp = 1234567890;
-    
+
     // With 0 drift, only exact match works
-    const zeroDrift = validateTotpCustom(RFC_SECRET, "000000", { 
-      timestamp, 
-      drift: 0 
+    const zeroDrift = validateTotpCustom(RFC_SECRET, "000000", {
+      timestamp,
+      drift: 0,
     });
-    
+
     // With 2 drift, ±2 steps work
-    const twoDrift = validateTotpCustom(RFC_SECRET, "000000", { 
-      timestamp, 
-      drift: 2 
+    const twoDrift = validateTotpCustom(RFC_SECRET, "000000", {
+      timestamp,
+      drift: 2,
     });
-    
+
     expect(typeof zeroDrift).toBe("boolean");
     expect(typeof twoDrift).toBe("boolean");
   });
@@ -163,19 +163,19 @@ describe("validateTotpCustom", () => {
   test("uses current time when timestamp not provided", () => {
     const code = generateTotp(RFC_SECRET);
     const isValid = validateTotpCustom(RFC_SECRET, code);
-    
+
     expect(isValid).toBe(true);
   });
 
   test("validates RFC 6238 test vector at T=59", () => {
     // At Unix time 59, the counter is 1 (59 / 30 = 1)
     // The expected TOTP for the RFC test secret is 94287082
-    const isValid = validateTotpCustom(RFC_SECRET, "287082", { 
+    const isValid = validateTotpCustom(RFC_SECRET, "287082", {
       timestamp: 59,
       timeStep: 30,
-      drift: 0
+      drift: 0,
     });
-    
+
     expect(isValid).toBe(true);
   });
 
