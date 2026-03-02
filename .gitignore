@@ -1,7 +1,6 @@
 node_modules
 **/node_modules/
 .env
-docker-compose.extra.yml
 dist
 pnpm-lock.yaml
 bun.lock
@@ -87,6 +86,8 @@ USER.md
 
 # local tooling
 .serena/
+__pycache__/
+**/__pycache__/
 
 # Agent credentials and memory (NEVER COMMIT)
 /memory/
