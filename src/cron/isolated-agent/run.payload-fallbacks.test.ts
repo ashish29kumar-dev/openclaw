@@ -8,6 +8,7 @@ const resolveAgentModelFallbacksOverrideMock = vi.fn();
 vi.mock("../../agents/agent-scope.js", () => ({
   resolveAgentConfig: vi.fn(),
   resolveAgentDir: vi.fn().mockReturnValue("/tmp/agent-dir"),
+  resolveEffectiveModelRecoveryProbeIntervalMs: vi.fn().mockReturnValue(undefined),
   resolveAgentModelFallbacksOverride: resolveAgentModelFallbacksOverrideMock,
   resolveAgentWorkspaceDir: vi.fn().mockReturnValue("/tmp/workspace"),
   resolveDefaultAgentId: vi.fn().mockReturnValue("default"),
