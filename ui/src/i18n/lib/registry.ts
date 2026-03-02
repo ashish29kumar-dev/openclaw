@@ -10,7 +10,7 @@ type LazyLocaleRegistration = {
 
 export const DEFAULT_LOCALE: Locale = "en";
 
-const LAZY_LOCALES: readonly LazyLocale[] = ["zh-CN", "zh-TW", "pt-BR", "de"];
+const LAZY_LOCALES: readonly LazyLocale[] = ["zh-CN", "zh-TW", "pt-BR", "de", "bn-IN"];
 
 const LAZY_LOCALE_REGISTRY: Record<LazyLocale, LazyLocaleRegistration> = {
   "zh-CN": {
@@ -28,6 +28,10 @@ const LAZY_LOCALE_REGISTRY: Record<LazyLocale, LazyLocaleRegistration> = {
   de: {
     exportName: "de",
     loader: () => import("../locales/de.ts"),
+  },
+  "bn-IN": {
+    exportName: "bn_IN",
+    loader: () => import("../locales/bn-IN.ts"),
   },
 };
 
@@ -50,6 +54,9 @@ export function resolveNavigatorLocale(navLang: string): Locale {
   }
   if (navLang.startsWith("de")) {
     return "de";
+  }
+  if (navLang.startsWith("bn")) {
+    return "bn-IN";
   }
   return DEFAULT_LOCALE;
 }
