@@ -81,7 +81,9 @@ apps/ios/*.mobileprovision
 .local/
 docs/.local/
 IDENTITY.md
+!/docs/**/IDENTITY.md
 USER.md
+!/docs/**/USER.md
 .tgz
 .idea
 
