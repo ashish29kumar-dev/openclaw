@@ -2,7 +2,9 @@
  * Secrets management API - high-level interface for CLI and tools.
  */
 
-import { keychainDelete, keychainGet, keychainSet } from "./keychain.js";
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { auditLog } from "./audit-log.js";
 import {
   checkGrant as checkGrantFile,
   listGrants as listGrantFiles,
@@ -11,21 +13,18 @@ import {
   writeGrant,
   type GrantInfo,
 } from "./grants.js";
+import { keychainGet, keychainSet } from "./keychain.js";
 import {
   capTtl,
   getDefaultTtl,
   getRegistry,
   getSecretDef as getSecretDefFromRegistry,
   getTierConfig,
-  isRegistered,
   type SecretDefinition,
   type SecretTier,
 } from "./registry.js";
-import { generateTotp, validateTotp } from "./totp.js";
-import { randomBytes } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { validateTotp } from "./totp.js";
 import { createVaultBackend, type VaultBackend } from "./vault-backend.js";
-import { auditLog } from "./audit-log.js";
 
 // Re-export types for convenience
 export type { SecretDefinition, SecretTier, GrantInfo };
@@ -46,7 +45,7 @@ export interface SecretMetadata {
   type?: string;
   hint?: string;
   capabilities?: string[];
-  ref: string;          // "secret:<name>"
+  ref: string; // "secret:<name>"
   tier: SecretTier;
   expiresAt?: number;
 }
@@ -86,7 +85,6 @@ export interface SecretGrant {
 }
 
 const TOTP_SECRET_NAME = "_totp_secret";
-const KEYCHAIN_SERVICE = "OpenClaw";
 
 /**
  * Lazy-initialized vault backend.
@@ -118,9 +116,7 @@ export function initVaultBackend(backendType?: string): void {
 async function getTotpSecret(): Promise<string> {
   const secret = await keychainGet(TOTP_SECRET_NAME);
   if (!secret) {
-    throw new Error(
-      "TOTP not configured. Run 'openclaw secrets setup-totp' first.",
-    );
+    throw new Error("TOTP not configured. Run 'openclaw secrets setup-totp' first.");
   }
   return secret;
 }
@@ -165,18 +161,17 @@ export async function checkGrant(name: string): Promise<GrantStatus> {
   };
 }
 
-
 /**
  * Retrieve a secret via the OS-level privileged broker (sirbam's bamwerks keychain).
- * 
+ *
  * The secrets-broker runs as sirbam via sudoers and reads from sirbam's personal
  * bamwerks keychain — a keychain the openclaw process cannot access directly.
  * The secret value is returned only via stdout pipe and never persisted.
- * 
+ *
  * This is the OS-level blind: even a fully compromised openclaw process cannot
  * exfiltrate these secrets without broker cooperation, because they do not exist
  * in any keychain the openclaw user can query.
- * 
+ *
  * @param name Secret name (account name in bamwerks keychain)
  * @returns Secret value from sirbam's bamwerks keychain
  * @throws Error if broker unavailable or secret not found
@@ -184,13 +179,15 @@ export async function checkGrant(name: string): Promise<GrantStatus> {
 export function getSecretViaBroker(name: string): string {
   const BROKER = "/usr/local/libexec/openclaw/secrets-broker";
   try {
-    const result = execFileSync(
-      "sudo",
-      ["-u", "sirbam", BROKER, name],
-      { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] },
-    );
+    const result = execFileSync("sudo", ["-u", "sirbam", BROKER, name], {
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     const value = result.trim();
-    if (!value) {throw new Error(`Broker returned empty value for '${name}'`);}
+    if (!value) {
+      throw new Error(`Broker returned empty value for '${name}'`);
+    }
     return value;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -200,12 +197,12 @@ export function getSecretViaBroker(name: string): string {
 
 /**
  * Get a secret value (checks tier and grant).
- * 
+ *
  * ⚠️ SECURITY: This returns the raw secret value. In agent-blind modes
  * (balanced/strict), agents should use getSecretMetadata() instead.
  * The secrets tool enforces mode-based access. Do NOT expose this
  * function to agent code paths. CLI and credential broker only.
- * 
+ *
  * @param name Secret name
  * @returns Secret value
  * @throws Error if secret not found, not registered, or grant missing
@@ -213,7 +210,7 @@ export function getSecretViaBroker(name: string): string {
 export async function getSecret(name: string): Promise<string> {
   // Validate name
   validateSecretName(name);
-  
+
   // Get tier — fall back to open if not registered (keychain-only secret)
   const secretDef = getSecretDefFromRegistry(name);
   const tier = secretDef?.tier ?? "open";
@@ -248,7 +245,7 @@ export async function getSecret(name: string): Promise<string> {
     event: "credential_accessed",
     name,
     timestamp: Date.now(),
-    details: { tier, backend: vault.name },
+    details: { tier, backend: secretDef?.agentBlind ? "broker" : getVaultBackend().name },
   });
 
   return value;
@@ -263,17 +260,17 @@ export async function getSecret(name: string): Promise<string> {
 export async function getSecretMetadata(name: string): Promise<SecretMetadata> {
   // Validate name
   validateSecretName(name);
-  
+
   // Get secret definition from registry
   const secretDef = getSecretDefFromRegistry(name);
   if (!secretDef) {
     throw new Error(`Secret '${name}' not registered`);
   }
-  
+
   // Check grant for non-open tier
   const tier = secretDef.tier;
   let expiresAt: number | undefined;
-  
+
   if (tier !== "open") {
     const grantStatus = await checkGrant(name);
     if (grantStatus.status !== "valid") {
@@ -284,7 +281,7 @@ export async function getSecretMetadata(name: string): Promise<SecretMetadata> {
     }
     expiresAt = grantStatus.expiresAt;
   }
-  
+
   // Audit log
   await auditLog({
     event: "metadata_accessed",
@@ -292,7 +289,7 @@ export async function getSecretMetadata(name: string): Promise<SecretMetadata> {
     timestamp: Date.now(),
     details: { tier, hasGrant: tier === "open" || expiresAt !== undefined },
   });
-  
+
   return {
     name,
     type: secretDef.type,
@@ -319,7 +316,7 @@ export async function setSecret(
 ): Promise<void> {
   // Validate name
   validateSecretName(name);
-  
+
   // Store in vault backend
   const vault = getVaultBackend();
   await vault.set(name, value);
@@ -328,23 +325,32 @@ export async function setSecret(
   try {
     const { loadConfig } = await import("../config/config.js");
     const { writeConfigFile } = await import("../config/io.js");
-    const config = await loadConfig();
-    if (!config.secrets) {config.secrets = {};}
-    if (!config.secrets.registry) {config.secrets.registry = [];}
-    
+    const config = loadConfig();
+    if (!config.secrets) {
+      config.secrets = {};
+    }
+    if (!config.secrets.registry) {
+      config.secrets.registry = [];
+    }
+
     // Remove existing entry if present
-    config.secrets.registry = config.secrets.registry.filter((e: any) => e.name !== name);
-    
+    config.secrets.registry = config.secrets.registry.filter(
+      (e: unknown) => (e as { name: string }).name !== name,
+    );
+
     // Add new entry
     const entry: { name: string; tier: SecretTier; description?: string } = { name, tier };
-    if (description) {entry.description = description;}
+    if (description) {
+      entry.description = description;
+    }
     config.secrets.registry.push(entry);
-    
+
     await writeConfigFile(config);
   } catch (err) {
     const vault = getVaultBackend();
     console.warn(
-      `Note: Secret stored in ${vault.name} but registry not persisted to config: ` + (err as Error).message,
+      `Note: Secret stored in ${vault.name} but registry not persisted to config: ` +
+        (err as Error).message,
     );
   }
 }
@@ -364,7 +370,7 @@ export async function grantSecret(
 ): Promise<GrantResult> {
   // Validate name
   validateSecretName(name);
-  
+
   // Validate TOTP
   await validateTotpCode(totpCode);
 
@@ -412,7 +418,7 @@ export async function grantSecret(
 export async function revokeSecret(name: string): Promise<void> {
   validateSecretName(name);
   await revokeGrantFile(name);
-  
+
   // Audit log
   await auditLog({
     event: "grant_revoked",
@@ -428,11 +434,11 @@ export async function revokeSecret(name: string): Promise<void> {
 export async function deleteSecret(name: string): Promise<void> {
   // Validate name
   validateSecretName(name);
-  
+
   // Delete from vault backend
   const vault = getVaultBackend();
   await vault.delete(name);
-  
+
   // Revoke any active grant
   await revokeGrantFile(name);
 
@@ -440,9 +446,11 @@ export async function deleteSecret(name: string): Promise<void> {
   try {
     const { loadConfig } = await import("../config/config.js");
     const { writeConfigFile } = await import("../config/io.js");
-    const config = await loadConfig();
+    const config = loadConfig();
     if (config.secrets?.registry) {
-      config.secrets.registry = config.secrets.registry.filter((e: any) => e.name !== name);
+      config.secrets.registry = config.secrets.registry.filter(
+        (e: unknown) => (e as { name: string }).name !== name,
+      );
       await writeConfigFile(config);
     }
   } catch (err) {
@@ -469,7 +477,7 @@ export interface SecretWithGrant extends SecretDefinition {
  */
 export async function listSecrets(): Promise<SecretWithGrant[]> {
   const registry = getRegistry();
-  
+
   // Enrich each secret with grant status
   const enriched = await Promise.all(
     registry.map(async (secret) => {
@@ -482,9 +490,9 @@ export async function listSecrets(): Promise<SecretWithGrant[]> {
           remainingMinutes: grantInfo.remainingMinutes,
         },
       };
-    })
+    }),
   );
-  
+
   return enriched;
 }
 
@@ -512,14 +520,14 @@ export async function listGrants(): Promise<SecretGrant[]> {
 export async function setupTotp(): Promise<TotpSetupResult> {
   // Generate random 160-bit (20-byte) secret and encode as base32
   const bytes = randomBytes(20);
-  
+
   // Base32 encode (RFC 4648)
   const BASE32_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   let bits = "";
   for (const byte of bytes) {
     bits += byte.toString(2).padStart(8, "0");
   }
-  
+
   let secret = "";
   for (let i = 0; i < bits.length; i += 5) {
     const chunk = bits.slice(i, i + 5).padEnd(5, "0");
