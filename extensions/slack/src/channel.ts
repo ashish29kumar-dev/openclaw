@@ -70,7 +70,7 @@ function resolveSlackSendContext(params: {
   accountId?: string;
   deps?: { sendSlack?: SlackSendFn };
   replyToId?: string | null;
-  threadId?: string | null;
+  threadId?: string | number | null;
 }) {
   const send = params.deps?.sendSlack ?? getSlackRuntime().channel.slack.sendMessageSlack;
   const account = resolveSlackAccount({ cfg: params.cfg, accountId: params.accountId });

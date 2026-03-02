@@ -68,7 +68,7 @@ async function sendSignalOutbound(params: {
   to: string;
   text: string;
   mediaUrl?: string;
-  accountId?: string;
+  accountId?: string | null;
   deps?: { sendSignal?: SignalSendFn };
 }) {
   const send = params.deps?.sendSignal ?? getSignalRuntime().channel.signal.sendMessageSignal;
@@ -76,7 +76,7 @@ async function sendSignalOutbound(params: {
     cfg: params.cfg,
     resolveChannelLimitMb: ({ cfg, accountId }) =>
       cfg.channels?.signal?.accounts?.[accountId]?.mediaMaxMb ?? cfg.channels?.signal?.mediaMaxMb,
-    accountId: params.accountId,
+    accountId: params.accountId ?? undefined,
   });
   return await send(params.to, params.text, {
     ...(params.mediaUrl ? { mediaUrl: params.mediaUrl } : {}),
@@ -265,7 +265,7 @@ export const signalPlugin: ChannelPlugin<ResolvedSignalAccount> = {
         cfg,
         to,
         text,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
       });
       return { channel: "signal", ...result };
@@ -276,7 +276,7 @@ export const signalPlugin: ChannelPlugin<ResolvedSignalAccount> = {
         to,
         text,
         mediaUrl,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
       });
       return { channel: "signal", ...result };
