@@ -98,7 +98,7 @@ function formatGrantStatus(valid: boolean, expiresAt?: number, remainingMinutes?
 async function readStdin(): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    process.stdin.on("data", (chunk) => chunks.push(chunk));
+    process.stdin.on("data", (chunk: Buffer) => chunks.push(chunk));
     process.stdin.on("end", () => resolve(Buffer.concat(chunks).toString("utf8").trim()));
     process.stdin.on("error", reject);
   });
@@ -229,7 +229,7 @@ export function registerSecretsCli(program: Command) {
           return;
         }
 
-        await setSecret(name, value, { tier, description: opts.description });
+        await setSecret(name, value, tier, opts.description);
         defaultRuntime.log(theme.success(`Secret '${name}' set (tier: ${tier}).`));
       } catch (err) {
         defaultRuntime.error(danger(String(err)));
@@ -309,7 +309,7 @@ export function registerSecretsCli(program: Command) {
     .option("--json", "Output JSON", false)
     .action(async (name: string, opts: SecretsOpts) => {
       try {
-        const result = await setupTotp(name);
+        const result = await setupTotp();
 
         if (opts.json) {
           defaultRuntime.log(JSON.stringify(result, null, 2));
@@ -358,7 +358,7 @@ export function registerSecretsCli(program: Command) {
           `  ${theme.muted("Events logged:")}    credential access, grants, denials`,
         );
 
-        const secretsCount = registry.secrets.length;
+        const secretsCount = registry.length;
         if (secretsCount > 0) {
           defaultRuntime.log();
           defaultRuntime.log(`${theme.success("Registered Secrets:")} ${secretsCount}`);
@@ -429,7 +429,7 @@ export function registerSecretsCli(program: Command) {
           }
         }
         if (opts.check) {
-          const exitCode = resolveSecretsAuditExitCode(report.status);
+          const exitCode = resolveSecretsAuditExitCode(report, opts.check);
           if (exitCode !== 0) {
             defaultRuntime.exit(exitCode);
           }
@@ -467,7 +467,7 @@ export function registerSecretsCli(program: Command) {
     .action(async (opts: SecretsApplyOptions) => {
       try {
         const plan = readPlanFile(opts.from);
-        const result = await runSecretsApply(plan, { dryRun: opts.dryRun });
+        const result = await runSecretsApply({ plan, write: !opts.dryRun });
         if (opts.json) {
           defaultRuntime.log(JSON.stringify(result, null, 2));
         } else {
