@@ -9,6 +9,11 @@ import {
 import { getCustomProviderApiKey, resolveEnvApiKey } from "./model-auth.js";
 import { normalizeProviderId } from "./model-selection.js";
 
+/**
+ * Format an API key for safe display.  Delegates to the shared
+ * {@link maskApiKey} utility so all user-facing key displays use the same
+ * prefix-only masking — see openclaw/openclaw#23976.
+ */
 function formatApiKeySnippet(apiKey: string): string {
   const compact = apiKey.replace(/\s+/g, "");
   if (!compact) {
