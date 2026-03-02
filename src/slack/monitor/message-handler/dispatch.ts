@@ -10,7 +10,7 @@ import { createTypingCallbacks } from "../../../channels/typing.js";
 import { resolveStorePath, updateLastRoute } from "../../../config/sessions.js";
 import { danger, logVerbose, shouldLogVerbose } from "../../../globals.js";
 import { resolveAgentOutboundIdentity } from "../../../infra/outbound/identity.js";
-import { removeSlackReaction } from "../../actions.js";
+import { reactSlackMessage, removeSlackReaction } from "../../actions.js";
 import { createSlackDraftStream } from "../../draft-stream.js";
 import { recordSlackThreadParticipation } from "../../sent-thread-cache.js";
 import {
@@ -121,6 +121,7 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
   });
 
   const typingTarget = statusThreadTs ? `${message.channel}/${statusThreadTs}` : message.channel;
+  const typingReaction = ctx.typingReaction;
   const typingCallbacks = createTypingCallbacks({
     start: async () => {
       didSetStatus = true;
@@ -129,6 +130,12 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
         threadTs: statusThreadTs,
         status: "is typing...",
       });
+      if (typingReaction && message.ts) {
+        await reactSlackMessage(message.channel, message.ts, typingReaction, {
+          token: ctx.botToken,
+          client: ctx.app.client,
+        }).catch(() => {});
+      }
     },
     stop: async () => {
       if (!didSetStatus) {
@@ -140,6 +147,12 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
         threadTs: statusThreadTs,
         status: "",
       });
+      if (typingReaction && message.ts) {
+        await removeSlackReaction(message.channel, message.ts, typingReaction, {
+          token: ctx.botToken,
+          client: ctx.app.client,
+        }).catch(() => {});
+      }
     },
     onStartError: (err) => {
       logTypingFailure({
