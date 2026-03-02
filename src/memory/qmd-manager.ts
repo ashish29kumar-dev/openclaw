@@ -1069,6 +1069,7 @@ export class QmdMemoryManager implements MemorySearchManager {
       const child = spawn(resolveWindowsCommandShim(this.qmd.command), args, {
         env: this.env,
         cwd: this.workspaceDir,
+        shell: process.platform === "win32",
       });
       let stdout = "";
       let stderr = "";
@@ -1168,6 +1169,7 @@ export class QmdMemoryManager implements MemorySearchManager {
         // Keep mcporter and direct qmd commands on the same agent-scoped XDG state.
         env: this.env,
         cwd: this.workspaceDir,
+        shell: process.platform === "win32",
       });
       let stdout = "";
       let stderr = "";
