@@ -194,6 +194,7 @@ export const SecretsConfigSchema = z
     grantsDir: z.string().optional(),
     keychainService: z.string().optional(),
     backend: z.enum(["keychain", "1password", "bitwarden", "vault"]).optional().default("keychain"),
+    auditLog: z.string().optional(),
   })
   .strict()
   .optional();

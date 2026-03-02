@@ -696,6 +696,7 @@ export const OpenClawSchema = z
         credentials: z
           .object({
             mode: z.enum(["legacy", "yolo", "balanced", "strict"]).optional().default("legacy"),
+            totpRequired: z.boolean().optional(),
             broker: z
               .object({
                 enabled: z.boolean().optional(),
