@@ -6,6 +6,9 @@ import { telegramPlugin } from "../../extensions/telegram/src/channel.js";
 import { whatsappPlugin } from "../../extensions/whatsapp/src/channel.js";
 import { setActivePluginRegistry } from "../plugins/runtime.js";
 import { createTestRegistry } from "../test-utils/channel-plugins.js";
+import type { ChannelChoice } from "./onboard-types.js";
+import { getChannelOnboardingAdapter } from "./onboarding/registry.js";
+import type { ChannelOnboardingAdapter } from "./onboarding/types.js";
 
 export function setDefaultChannelPluginRegistryForTests(): void {
   const channels = [
@@ -17,4 +20,27 @@ export function setDefaultChannelPluginRegistryForTests(): void {
     { pluginId: "imessage", plugin: imessagePlugin, source: "test" },
   ] as unknown as Parameters<typeof createTestRegistry>[0];
   setActivePluginRegistry(createTestRegistry(channels));
+}
+
+export function patchChannelOnboardingAdapter(
+  channel: ChannelChoice,
+  patch: Partial<ChannelOnboardingAdapter>,
+): () => void {
+  const adapter = getChannelOnboardingAdapter(channel);
+  if (!adapter) {
+    throw new Error(`missing onboarding adapter for ${channel}`);
+  }
+  const keys = Object.keys(patch);
+  const adapterRecord = adapter as unknown as Record<string, unknown>;
+  const patchRecord = patch as Record<string, unknown>;
+  const previous = new Map<string, unknown>();
+  for (const key of keys) {
+    previous.set(key, adapterRecord[key]);
+    adapterRecord[key] = patchRecord[key];
+  }
+  return () => {
+    for (const key of keys) {
+      adapterRecord[key] = previous.get(key);
+    }
+  };
 }
