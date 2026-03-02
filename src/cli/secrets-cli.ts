@@ -191,26 +191,14 @@ export function registerSecretsCli(program: Command) {
     .option("--json", "Output JSON", false)
     .action(async (name: string, opts: SecretsOpts) => {
       try {
-        const result = await getSecret(name);
-        
+        const value = await getSecret(name);
+
         if (opts.json) {
-          defaultRuntime.log(JSON.stringify(result, null, 2));
+          defaultRuntime.log(JSON.stringify({ value }, null, 2));
           return;
         }
 
-        if (result.type === "metadata") {
-          defaultRuntime.log(theme.warn("No active grant. Metadata only:"));
-          defaultRuntime.log(`  ${theme.muted("Name:")}  ${result.metadata.name}`);
-          defaultRuntime.log(`  ${theme.muted("Tier:")}  ${result.metadata.tier}`);
-          defaultRuntime.log(`  ${theme.muted("Ref:")}   ${result.metadata.ref}`);
-          if (result.metadata.hint) {
-            defaultRuntime.log(`  ${theme.muted("Hint:")}  ${result.metadata.hint}`);
-          }
-          defaultRuntime.log();
-          defaultRuntime.log(theme.muted(`Use 'openclaw secrets grant ${name}' to get access.`));
-        } else {
-          defaultRuntime.log(result.value);
-        }
+        defaultRuntime.log(value);
       } catch (err) {
         defaultRuntime.error(danger(String(err)));
         defaultRuntime.exit(1);
