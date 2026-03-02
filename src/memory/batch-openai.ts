@@ -196,10 +196,6 @@ export async function runOpenAiEmbeddingBatches(
         initial: batchInfo,
       });
 
-      if (!completed.outputFileId) {
-        throw new Error(`openai batch ${batchId} completed without output file`);
-      }
-
       const content = await fetchOpenAiFileContent({
         openAi: params.openAi,
         fileId: completed.outputFileId,

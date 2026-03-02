@@ -190,10 +190,6 @@ export async function runVoyageEmbeddingBatches(
         initial: batchInfo,
       });
 
-      if (!completed.outputFileId) {
-        throw new Error(`voyage batch ${batchId} completed without output file`);
-      }
-
       const baseUrl = normalizeBatchBaseUrl(params.client);
       const errors: string[] = [];
       const remaining = new Set(group.map((request) => request.custom_id));

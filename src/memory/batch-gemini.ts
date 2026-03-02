@@ -282,7 +282,7 @@ export async function runGeminiEmbeddingBatches(
           isCompleted: (state) => GEMINI_COMPLETED_STATES.has(state),
           isFailed: (state) => GEMINI_FAILED_STATES.has(state),
           resolveOutputFileId: resolveGeminiOutputFileId,
-          resolveErrorDetail: async (s) => s.error?.message ?? undefined,
+          resolveErrorDetail: async (s) => s.error?.message ?? "unknown error",
         },
         batchId: batchName,
         wait: params.wait,
@@ -291,10 +291,6 @@ export async function runGeminiEmbeddingBatches(
         debug: params.debug,
         initial: batchInfo,
       });
-
-      if (!completed.outputFileId) {
-        throw new Error(`gemini batch ${batchName} completed without output file`);
-      }
 
       const content = await fetchGeminiFileContent({
         gemini: params.gemini,
