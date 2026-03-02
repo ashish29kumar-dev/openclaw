@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   handleChatEvent,
   sendChatMessage,
-  syncChatHistoryDuringRun,
   type ChatEventPayload,
   type ChatState,
 } from "./chat.ts";
@@ -42,7 +41,7 @@ describe("handleChatEvent", () => {
     expect(handleChatEvent(state, payload)).toBe(null);
   });
 
-  it("accepts own-run final events even when sessionKey alias differs", () => {
+  it("ignores own-run final events when sessionKey alias differs", () => {
     const state = createState({
       sessionKey: "main",
       chatRunId: "run-1",
@@ -59,14 +58,14 @@ describe("handleChatEvent", () => {
       },
     };
 
-    expect(handleChatEvent(state, payload)).toBe("final");
-    expect(state.chatMessages).toHaveLength(1);
-    expect(state.chatRunId).toBe(null);
-    expect(state.chatStream).toBe(null);
-    expect(state.chatStreamStartedAt).toBe(null);
+    expect(handleChatEvent(state, payload)).toBe(null);
+    expect(state.chatMessages).toHaveLength(0);
+    expect(state.chatRunId).toBe("run-1");
+    expect(state.chatStream).toBe("in progress");
+    expect(state.chatStreamStartedAt).toBe(123);
   });
 
-  it("accepts same-session final events for main alias without run id match", () => {
+  it("ignores final events for main alias without run id match", () => {
     const state = createState({
       sessionKey: "main",
       chatRunId: null,
@@ -81,8 +80,8 @@ describe("handleChatEvent", () => {
       },
     };
 
-    expect(handleChatEvent(state, payload)).toBe("final");
-    expect(state.chatMessages).toHaveLength(1);
+    expect(handleChatEvent(state, payload)).toBe(null);
+    expect(state.chatMessages).toHaveLength(0);
   });
 
   it("returns null for delta from another run", () => {
@@ -304,62 +303,6 @@ describe("handleChatEvent", () => {
     expect(state.chatStream).toBe(null);
     expect(state.chatStreamStartedAt).toBe(null);
     expect(state.chatMessages).toEqual([existingMessage]);
-  });
-});
-
-describe("syncChatHistoryDuringRun", () => {
-  it("applies history while run/session context is unchanged", async () => {
-    const request = vi.fn().mockResolvedValue({
-      messages: [{ role: "assistant", content: [{ type: "text", text: "fresh" }] }],
-      thinkingLevel: "high",
-    });
-    const state = createState({
-      client: { request } as unknown as ChatState["client"],
-      connected: true,
-      sessionKey: "main",
-      chatRunId: "run-1",
-      chatMessages: [],
-      chatThinkingLevel: null,
-    });
-
-    await syncChatHistoryDuringRun(state);
-
-    expect(state.chatMessages).toEqual([
-      { role: "assistant", content: [{ type: "text", text: "fresh" }] },
-    ]);
-    expect(state.chatThinkingLevel).toBe("high");
-  });
-
-  it("drops stale poll responses when active run changes in flight", async () => {
-    let resolveRequest:
-      | ((value: { messages?: Array<unknown>; thinkingLevel?: string }) => void)
-      | undefined;
-    const request = vi.fn(
-      () =>
-        new Promise<{ messages?: Array<unknown>; thinkingLevel?: string }>((resolve) => {
-          resolveRequest = resolve;
-        }),
-    );
-    const originalMessages = [{ role: "assistant", content: [{ type: "text", text: "current" }] }];
-    const state = createState({
-      client: { request } as unknown as ChatState["client"],
-      connected: true,
-      sessionKey: "main",
-      chatRunId: "run-1",
-      chatMessages: originalMessages,
-      chatThinkingLevel: "medium",
-    });
-
-    const pending = syncChatHistoryDuringRun(state);
-    state.chatRunId = "run-2";
-    resolveRequest?.({
-      messages: [{ role: "assistant", content: [{ type: "text", text: "stale" }] }],
-      thinkingLevel: "high",
-    });
-    await pending;
-
-    expect(state.chatMessages).toBe(originalMessages);
-    expect(state.chatThinkingLevel).toBe("medium");
   });
 });
 
