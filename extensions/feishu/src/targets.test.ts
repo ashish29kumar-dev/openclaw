@@ -13,6 +13,11 @@ describe("resolveReceiveIdType", () => {
   it("defaults unprefixed IDs to user_id", () => {
     expect(resolveReceiveIdType("u_123")).toBe("user_id");
   });
+
+  it("resolves normalized group/channel targets as chat IDs", () => {
+    expect(resolveReceiveIdType(normalizeFeishuTarget("group:oc_123") ?? "")).toBe("chat_id");
+    expect(resolveReceiveIdType(normalizeFeishuTarget("channel:oc_456") ?? "")).toBe("chat_id");
+  });
 });
 
 describe("normalizeFeishuTarget", () => {
@@ -23,6 +28,13 @@ describe("normalizeFeishuTarget", () => {
 
   it("strips provider and chat prefixes", () => {
     expect(normalizeFeishuTarget("feishu:chat:oc_123")).toBe("oc_123");
+  });
+
+  it("normalizes group/channel prefixes to chat ids", () => {
+    expect(normalizeFeishuTarget("group:oc_123")).toBe("oc_123");
+    expect(normalizeFeishuTarget("feishu:group:oc_123")).toBe("oc_123");
+    expect(normalizeFeishuTarget("channel:oc_456")).toBe("oc_456");
+    expect(normalizeFeishuTarget("lark:channel:oc_456")).toBe("oc_456");
   });
 
   it("accepts provider-prefixed raw ids", () => {
@@ -37,5 +49,10 @@ describe("looksLikeFeishuId", () => {
 
   it("accepts provider-prefixed chat targets", () => {
     expect(looksLikeFeishuId("lark:chat:oc_123")).toBe(true);
+  });
+
+  it("accepts group/channel targets", () => {
+    expect(looksLikeFeishuId("group:oc_123")).toBe(true);
+    expect(looksLikeFeishuId("channel:oc_456")).toBe(true);
   });
 });
