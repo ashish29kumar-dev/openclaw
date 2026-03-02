@@ -176,6 +176,7 @@ describe("tryDispatchAcpReply", () => {
       originatingTo: "telegram:thread-1",
       shouldSendToolSummaries: true,
       bypassForCommand: false,
+      shouldSwallowRelaySkipToken: false,
       recordProcessed: vi.fn(),
       markIdle: vi.fn(),
     });
@@ -232,6 +233,7 @@ describe("tryDispatchAcpReply", () => {
       originatingTo: "telegram:thread-1",
       shouldSendToolSummaries: true,
       bypassForCommand: false,
+      shouldSwallowRelaySkipToken: false,
       recordProcessed: vi.fn(),
       markIdle: vi.fn(),
     });
@@ -292,6 +294,7 @@ describe("tryDispatchAcpReply", () => {
       originatingTo: "telegram:thread-1",
       shouldSendToolSummaries: true,
       bypassForCommand: false,
+      shouldSwallowRelaySkipToken: false,
       recordProcessed: vi.fn(),
       markIdle: vi.fn(),
     });
@@ -331,6 +334,7 @@ describe("tryDispatchAcpReply", () => {
       shouldRouteToOriginating: false,
       shouldSendToolSummaries: true,
       bypassForCommand: false,
+      shouldSwallowRelaySkipToken: false,
       onReplyStart,
       recordProcessed: vi.fn(),
       markIdle: vi.fn(),
@@ -357,6 +361,7 @@ describe("tryDispatchAcpReply", () => {
       shouldRouteToOriginating: false,
       shouldSendToolSummaries: true,
       bypassForCommand: false,
+      shouldSwallowRelaySkipToken: false,
       onReplyStart,
       recordProcessed: vi.fn(),
       markIdle: vi.fn(),
@@ -389,6 +394,7 @@ describe("tryDispatchAcpReply", () => {
       shouldRouteToOriginating: false,
       shouldSendToolSummaries: true,
       bypassForCommand: false,
+      shouldSwallowRelaySkipToken: false,
       onReplyStart,
       recordProcessed: vi.fn(),
       markIdle: vi.fn(),
@@ -416,6 +422,7 @@ describe("tryDispatchAcpReply", () => {
       shouldRouteToOriginating: false,
       shouldSendToolSummaries: true,
       bypassForCommand: false,
+      shouldSwallowRelaySkipToken: false,
       onReplyStart,
       recordProcessed: vi.fn(),
       markIdle: vi.fn(),
@@ -446,6 +453,7 @@ describe("tryDispatchAcpReply", () => {
       shouldRouteToOriginating: false,
       shouldSendToolSummaries: true,
       bypassForCommand: false,
+      shouldSwallowRelaySkipToken: false,
       recordProcessed: vi.fn(),
       markIdle: vi.fn(),
     });
