@@ -275,12 +275,6 @@ export function handleControlUiHttpRequest(
   if (!urlRaw) {
     return false;
   }
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    res.statusCode = 405;
-    res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    res.end("Method Not Allowed");
-    return true;
-  }
 
   const url = new URL(urlRaw, "http://localhost");
   const basePath = normalizeControlUiBasePath(opts?.basePath);
@@ -300,18 +294,29 @@ export function handleControlUiHttpRequest(
     if (pathname === "/api" || pathname.startsWith("/api/")) {
       return false;
     }
+    // Root-mounted SPA: non-GET/HEAD may be destined for plugin HTTP handlers
+    // (e.g. BlueBubbles webhook POST) that run after Control UI in the chain.
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      return false;
+    }
   }
 
   if (basePath) {
+    if (!pathname.startsWith(`${basePath}/`) && pathname !== basePath) {
+      return false;
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.statusCode = 405;
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.end("Method Not Allowed");
+      return true;
+    }
     if (pathname === basePath) {
       applyControlUiSecurityHeaders(res);
       res.statusCode = 302;
       res.setHeader("Location", `${basePath}/${url.search}`);
       res.end();
       return true;
-    }
-    if (!pathname.startsWith(`${basePath}/`)) {
-      return false;
     }
   }
 
