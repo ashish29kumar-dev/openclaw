@@ -23,6 +23,7 @@ import {
 } from "./registry.js";
 import { generateTotp, validateTotp } from "./totp.js";
 import { randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { createVaultBackend, type VaultBackend } from "./vault-backend.js";
 import { auditLog } from "./audit-log.js";
 
@@ -164,6 +165,39 @@ export async function checkGrant(name: string): Promise<GrantStatus> {
   };
 }
 
+
+/**
+ * Retrieve a secret via the OS-level privileged broker (sirbam's bamwerks keychain).
+ * 
+ * The secrets-broker runs as sirbam via sudoers and reads from sirbam's personal
+ * bamwerks keychain — a keychain the openclaw process cannot access directly.
+ * The secret value is returned only via stdout pipe and never persisted.
+ * 
+ * This is the OS-level blind: even a fully compromised openclaw process cannot
+ * exfiltrate these secrets without broker cooperation, because they do not exist
+ * in any keychain the openclaw user can query.
+ * 
+ * @param name Secret name (account name in bamwerks keychain)
+ * @returns Secret value from sirbam's bamwerks keychain
+ * @throws Error if broker unavailable or secret not found
+ */
+export function getSecretViaBroker(name: string): string {
+  const BROKER = "/usr/local/libexec/openclaw/secrets-broker";
+  try {
+    const result = execFileSync(
+      "sudo",
+      ["-u", "sirbam", BROKER, name],
+      { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    const value = result.trim();
+    if (!value) throw new Error(`Broker returned empty value for '${name}'`);
+    return value;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(`OS broker failed for '${name}': ${msg}`);
+  }
+}
+
 /**
  * Get a secret value (checks tier and grant).
  * 
@@ -195,11 +229,18 @@ export async function getSecret(name: string): Promise<string> {
     }
   }
 
-  // Retrieve from vault backend
-  const vault = getVaultBackend();
-  const value = await vault.get(name);
-  if (value === null) {
-    throw new Error(`Secret '${name}' not found in ${vault.name}`);
+  // Retrieve from appropriate backend
+  let value: string;
+  if (secretDef?.agentBlind) {
+    // OS-level blind: route through privileged broker (sirbam's bamwerks keychain)
+    value = getSecretViaBroker(name);
+  } else {
+    const vault = getVaultBackend();
+    const rawValue = await vault.get(name);
+    if (rawValue === null) {
+      throw new Error(`Secret '${name}' not found in ${vault.name}`);
+    }
+    value = rawValue;
   }
 
   // Audit log

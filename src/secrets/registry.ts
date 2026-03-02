@@ -23,6 +23,16 @@ export interface SecretDefinition {
   type?: string;       // Secret type (e.g., "api_key", "github_pat")
   hint?: string;       // Human-readable description for agent
   capabilities?: string[]; // What this secret can do
+  /**
+   * OS-level agent blind: secret lives in a separate user keychain (sirbam's
+   * bamwerks keychain) and is NEVER directly readable by the openclaw process.
+   * Access is exclusively via the privileged secrets-broker (runs as sirbam via
+   * sudoers), which injects the value via stdout pipe only.
+   *
+   * When true, getSecret() routes through the OS broker instead of the vault
+   * backend. openclaw receives the value only for the duration of the operation.
+   */
+  agentBlind?: boolean;
 }
 
 /**
