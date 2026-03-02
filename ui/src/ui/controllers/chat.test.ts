@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { handleChatEvent, type ChatEventPayload, type ChatState } from "./chat.ts";
+import { describe, expect, it, vi } from "vitest";
+import {
+  handleChatEvent,
+  sendChatMessage,
+  type ChatEventPayload,
+  type ChatState,
+} from "./chat.ts";
 
 function createState(overrides: Partial<ChatState> = {}): ChatState {
   return {
@@ -34,6 +39,49 @@ describe("handleChatEvent", () => {
       state: "final",
     };
     expect(handleChatEvent(state, payload)).toBe(null);
+  });
+
+  it("ignores own-run final events when sessionKey alias differs", () => {
+    const state = createState({
+      sessionKey: "main",
+      chatRunId: "run-1",
+      chatStream: "in progress",
+      chatStreamStartedAt: 123,
+    });
+    const payload: ChatEventPayload = {
+      runId: "run-1",
+      sessionKey: "agent:main:main",
+      state: "final",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: "done" }],
+      },
+    };
+
+    expect(handleChatEvent(state, payload)).toBe(null);
+    expect(state.chatMessages).toHaveLength(0);
+    expect(state.chatRunId).toBe("run-1");
+    expect(state.chatStream).toBe("in progress");
+    expect(state.chatStreamStartedAt).toBe(123);
+  });
+
+  it("ignores final events for main alias without run id match", () => {
+    const state = createState({
+      sessionKey: "main",
+      chatRunId: null,
+    });
+    const payload: ChatEventPayload = {
+      runId: "run-1",
+      sessionKey: "agent:main:main",
+      state: "final",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: "done via alias" }],
+      },
+    };
+
+    expect(handleChatEvent(state, payload)).toBe(null);
+    expect(state.chatMessages).toHaveLength(0);
   });
 
   it("returns null for delta from another run", () => {
@@ -255,5 +303,44 @@ describe("handleChatEvent", () => {
     expect(state.chatStream).toBe(null);
     expect(state.chatStreamStartedAt).toBe(null);
     expect(state.chatMessages).toEqual([existingMessage]);
+  });
+});
+
+describe("sendChatMessage", () => {
+  it("forwards thread metadata for thread session keys", async () => {
+    const request = vi.fn().mockResolvedValue({});
+    const state = createState({
+      client: { request } as unknown as ChatState["client"],
+      connected: true,
+      sessionKey: "agent:main:discord:channel:c1:thread:abc",
+    });
+
+    await sendChatMessage(state, "hello");
+
+    expect(request).toHaveBeenCalledWith(
+      "chat.send",
+      expect.objectContaining({
+        sessionKey: "agent:main:discord:channel:c1:thread:abc",
+        message: "hello",
+        deliver: false,
+        threadId: "abc",
+        parentSessionKey: "agent:main:discord:channel:c1",
+      }),
+    );
+  });
+
+  it("does not attach thread metadata for non-thread session keys", async () => {
+    const request = vi.fn().mockResolvedValue({});
+    const state = createState({
+      client: { request } as unknown as ChatState["client"],
+      connected: true,
+      sessionKey: "agent:main:main",
+    });
+
+    await sendChatMessage(state, "hello");
+
+    const payload = request.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(payload.threadId).toBeUndefined();
+    expect(payload.parentSessionKey).toBeUndefined();
   });
 });
