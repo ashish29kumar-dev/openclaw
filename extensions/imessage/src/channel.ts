@@ -37,10 +37,11 @@ function buildIMessageSetupPatch(input: {
   service?: string;
   region?: string;
 }) {
+  const service = input.service as "auto" | "imessage" | "sms" | undefined;
   return {
     ...(input.cliPath ? { cliPath: input.cliPath } : {}),
     ...(input.dbPath ? { dbPath: input.dbPath } : {}),
-    ...(input.service ? { service: input.service } : {}),
+    ...(service ? { service } : {}),
     ...(input.region ? { region: input.region } : {}),
   };
 }
@@ -232,9 +233,9 @@ export const imessagePlugin: ChannelPlugin<ResolvedIMessageAccount> = {
         cfg,
         to,
         text,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
-        replyToId,
+        replyToId: replyToId ?? undefined,
       });
       return { channel: "imessage", ...result };
     },
@@ -244,9 +245,9 @@ export const imessagePlugin: ChannelPlugin<ResolvedIMessageAccount> = {
         to,
         text,
         mediaUrl,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
-        replyToId,
+        replyToId: replyToId ?? undefined,
       });
       return { channel: "imessage", ...result };
     },
