@@ -40,6 +40,7 @@ type SecretsOpts = {
   description?: string;
   value?: string;
   ttl?: string;
+  totp?: string;
   confirm?: boolean;
   json?: boolean;
 };
@@ -71,7 +72,7 @@ type SecretsApplyOptions = {
 // ============================================================================
 
 function parseTier(tier: string | undefined): SecretTier {
-  if (!tier) return "controlled";
+  if (!tier) {return "controlled";}
   const normalized = tier.toLowerCase();
   if (normalized === "open" || normalized === "controlled" || normalized === "restricted") {
     return normalized;
@@ -80,8 +81,8 @@ function parseTier(tier: string | undefined): SecretTier {
 }
 
 function formatGrantStatus(valid: boolean, expiresAt?: number, remainingMinutes?: number): string {
-  if (!valid || !expiresAt) return theme.muted("—");
-  if (expiresAt <= Date.now()) return theme.error("expired");
+  if (!valid || !expiresAt) {return theme.muted("—");}
+  if (expiresAt <= Date.now()) {return theme.error("expired");}
   if (remainingMinutes !== undefined) {
     const h = Math.floor(remainingMinutes / 60);
     const m = remainingMinutes % 60;
@@ -269,12 +270,14 @@ export function registerSecretsCli(program: Command) {
   secrets
     .command("grant <name>")
     .description("Grant temporary access to a controlled/restricted secret")
+    .option("--totp <code>", "6-digit TOTP authentication code")
     .option("--ttl <minutes>", "Grant duration in minutes")
     .option("--json", "Output JSON", false)
     .action(async (name: string, opts: SecretsOpts) => {
       try {
+        const totpCode = opts.totp ?? "";
         const ttlMinutes = opts.ttl ? parseInt(opts.ttl, 10) : undefined;
-        const result = await grantSecret(name, ttlMinutes);
+        const result = await grantSecret(name, totpCode, ttlMinutes);
         
         if (opts.json) {
           defaultRuntime.log(JSON.stringify(result, null, 2));

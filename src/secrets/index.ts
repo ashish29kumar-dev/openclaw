@@ -234,8 +234,8 @@ export async function getSecret(name: string): Promise<string> {
   } else {
     const vault = getVaultBackend();
     const rawValue = await vault.get(name);
-    if (rawValue === null) {
-      throw new Error(`Secret '${name}' not found in ${vault.name}`);
+    if (rawValue == null) {
+      throw new Error(`Secret '${name}' not found. Store it with: openclaw secrets set ${name}`);
     }
     value = rawValue;
   }

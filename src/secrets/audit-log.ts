@@ -5,9 +5,10 @@
  * Each line is a JSON object with event details.
  */
 
-import { mkdir, appendFile, stat, rename } from "node:fs/promises";
-import { join } from "node:path";
-import { STATE_DIR } from "../config/paths.js";
+import { mkdir, appendFile, stat, rename, readFile } from "node:fs/promises";
+import { join, dirname } from "node:path";
+import os from "node:os";
+import { STATE_DIR, CONFIG_PATH } from "../config/paths.js";
 
 /** Max audit log size before rotation (5MB). */
 const MAX_LOG_SIZE = 5 * 1024 * 1024;
@@ -35,9 +36,28 @@ export interface AuditEntry {
 }
 
 /**
- * Get audit log file path.
+ * Expand leading ~ or ~/ in a path to the OS home directory.
  */
-function getAuditLogPath(): string {
+function expandTilde(p: string): string {
+  if (p === "~" || p.startsWith("~/") || p.startsWith("~\\")) {
+    return p.replace(/^~(?=$|[/])/, os.homedir());
+  }
+  return p;
+}
+
+/**
+ * Get audit log file path, respecting config override with tilde expansion.
+ */
+async function getAuditLogPath(): Promise<string> {
+  try {
+    const raw = await readFile(CONFIG_PATH, "utf-8");
+    const cfg = JSON.parse(raw) as { auditLog?: string };
+    if (cfg.auditLog) {
+      return expandTilde(cfg.auditLog);
+    }
+  } catch {
+    // Config unreadable — fall back to default
+  }
   return join(STATE_DIR, "audit", "credentials.jsonl");
 }
 
@@ -46,8 +66,8 @@ function getAuditLogPath(): string {
  * @param entry Audit entry to log
  */
 export async function auditLog(entry: AuditEntry): Promise<void> {
-  const logPath = getAuditLogPath();
-  const logDir = join(STATE_DIR, "audit");
+  const logPath = await getAuditLogPath();
+  const logDir = dirname(logPath);
   
   // Ensure audit directory exists with restricted permissions
   await mkdir(logDir, { recursive: true, mode: 0o700 });
