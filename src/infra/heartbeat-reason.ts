@@ -12,6 +12,11 @@ function trimReason(reason?: string): string {
   return typeof reason === "string" ? reason.trim() : "";
 }
 
+export function shouldUseSessionScopedHeartbeatWake(sessionKey?: string): boolean {
+  const trimmed = trimReason(sessionKey);
+  return trimmed.toLowerCase().startsWith("agent:");
+}
+
 export function normalizeHeartbeatWakeReason(reason?: string): string {
   const trimmed = trimReason(reason);
   return trimmed.length > 0 ? trimmed : "requested";
@@ -28,7 +33,7 @@ export function resolveHeartbeatReasonKind(reason?: string): HeartbeatReasonKind
   if (trimmed === "manual") {
     return "manual";
   }
-  if (trimmed === "exec-event") {
+  if (trimmed === "exec-event" || trimmed.startsWith("exec:")) {
     return "exec-event";
   }
   if (trimmed === "wake") {
