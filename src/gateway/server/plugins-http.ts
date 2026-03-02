@@ -1,8 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { createSubsystemLogger } from "../../logging/subsystem.js";
+import { normalizeWebhookPath } from "../../plugin-sdk/webhook-path.js";
 import type { PluginRegistry } from "../../plugins/registry.js";
 import { canonicalizePathVariant } from "../security-path.js";
 import { isProtectedPluginRoutePath } from "../security-path.js";
+import { canPluginWebhookRouteBypassControlUi } from "./core-http-paths.js";
 
 type SubsystemLogger = ReturnType<typeof createSubsystemLogger>;
 
@@ -13,18 +15,24 @@ export type PluginHttpRequestHandler = (
 
 type PluginHttpRouteEntry = NonNullable<PluginRegistry["httpRoutes"]>[number];
 
+function matchesRegisteredPluginHttpRoute(entry: PluginHttpRouteEntry, pathname: string): boolean {
+  if (entry.kind === "webhook") {
+    return normalizeWebhookPath(entry.path) === normalizeWebhookPath(pathname);
+  }
+  return canonicalizePathVariant(entry.path) === canonicalizePathVariant(pathname);
+}
+
 export function findRegisteredPluginHttpRoute(
   registry: PluginRegistry,
   pathname: string,
 ): PluginHttpRouteEntry | undefined {
-  const canonicalPath = canonicalizePathVariant(pathname);
   const routes = registry.httpRoutes ?? [];
-  return routes.find((entry) => canonicalizePathVariant(entry.path) === canonicalPath);
+  return routes.find((entry) => matchesRegisteredPluginHttpRoute(entry, pathname));
 }
 
 // Only checks specific routes registered via registerHttpRoute, not wildcard handlers
-// registered via registerHttpHandler. Wildcard handlers (e.g., webhooks) implement
-// their own signature-based auth and are handled separately in the auth enforcement logic.
+// registered via registerHttpHandler. Exact webhook routes are intentionally excluded
+// from gateway auth enforcement because they keep their plugin-level auth model.
 export function isRegisteredPluginHttpRoutePath(
   registry: PluginRegistry,
   pathname: string,
@@ -36,9 +44,19 @@ export function shouldEnforceGatewayAuthForPluginPath(
   registry: PluginRegistry,
   pathname: string,
 ): boolean {
-  return (
-    isProtectedPluginRoutePath(pathname) || isRegisteredPluginHttpRoutePath(registry, pathname)
-  );
+  if (isProtectedPluginRoutePath(pathname)) {
+    return true;
+  }
+  const route = findRegisteredPluginHttpRoute(registry, pathname);
+  return route !== undefined && route.kind !== "webhook";
+}
+
+export function shouldBypassControlUiSpaForPluginPath(
+  registry: PluginRegistry,
+  pathname: string,
+): boolean {
+  const route = findRegisteredPluginHttpRoute(registry, pathname);
+  return route?.kind === "webhook" && canPluginWebhookRouteBypassControlUi(pathname);
 }
 
 export function createGatewayPluginRequestHandler(params: {

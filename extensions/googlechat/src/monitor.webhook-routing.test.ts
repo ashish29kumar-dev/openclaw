@@ -2,6 +2,8 @@ import { EventEmitter } from "node:events";
 import type { IncomingMessage } from "node:http";
 import type { OpenClawConfig, PluginRuntime } from "openclaw/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
+import { createEmptyPluginRegistry } from "../../../src/plugins/registry.js";
+import { setActivePluginRegistry } from "../../../src/plugins/runtime.js";
 import { createMockServerResponse } from "../../../src/test-utils/mock-http-response.js";
 import type { ResolvedGoogleChatAccount } from "./accounts.js";
 import { verifyGoogleChatRequest } from "./auth.js";
@@ -134,5 +136,59 @@ describe("Google Chat webhook routing", () => {
     } finally {
       unregister();
     }
+  });
+
+  it("registers an exact webhook route while the target is active", () => {
+    const registry = createEmptyPluginRegistry();
+    setActivePluginRegistry(registry);
+
+    const unregister = registerGoogleChatWebhookTarget({
+      account: baseAccount("A"),
+      config: {} as OpenClawConfig,
+      runtime: {},
+      core: {} as PluginRuntime,
+      path: "/googlechat",
+      statusSink: vi.fn(),
+      mediaMaxMb: 5,
+    });
+
+    try {
+      expect(registry.httpRoutes).toContainEqual(
+        expect.objectContaining({
+          pluginId: "googlechat",
+          path: "/googlechat",
+          kind: "webhook",
+        }),
+      );
+    } finally {
+      unregister();
+      expect(registry.httpRoutes).toHaveLength(0);
+    }
+  });
+
+  it("rejects a webhook target when the path conflicts with a core route", () => {
+    const registry = createEmptyPluginRegistry();
+    setActivePluginRegistry(registry);
+
+    expect(() =>
+      registerGoogleChatWebhookTarget({
+        account: baseAccount("A"),
+        config: {} as OpenClawConfig,
+        runtime: {},
+        core: {} as PluginRuntime,
+        path: "/chat",
+        statusSink: vi.fn(),
+        mediaMaxMb: 5,
+      }),
+    ).toThrow("Failed to register HTTP route: /chat");
+
+    expect(registry.httpRoutes).toHaveLength(0);
+    expect(registry.diagnostics).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        pluginId: "googlechat",
+        message: "http webhook route conflicts with core path: /chat",
+      }),
+    );
   });
 });

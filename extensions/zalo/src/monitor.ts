@@ -4,6 +4,7 @@ import {
   createInboundEnvelopeBuilder,
   createScopedPairingAccess,
   createReplyPrefixOptions,
+  registerPluginWebhookRoute,
   resolveSenderCommandAuthorization,
   resolveOutboundMediaUrls,
   resolveDefaultGroupPolicy,
@@ -74,7 +75,28 @@ function logVerbose(core: ZaloCoreRuntime, runtime: ZaloRuntimeEnv, message: str
 }
 
 export function registerZaloWebhookTarget(target: ZaloWebhookTarget): () => void {
-  return registerZaloWebhookTargetInternal(target);
+  const registration = registerPluginWebhookRoute({
+    path: target.path,
+    handler: async (req, res) => {
+      const handled = await handleZaloWebhookRequest(req, res);
+      if (!handled && !res.headersSent) {
+        res.statusCode = 404;
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.end("Not Found");
+      }
+    },
+    pluginId: "zalo",
+    accountId: target.account.accountId,
+    log: target.runtime.log,
+  });
+  if (!registration.ok) {
+    throw new Error(`Failed to register HTTP route: ${target.path}`);
+  }
+  const unregisterWebhookTarget = registerZaloWebhookTargetInternal(target);
+  return () => {
+    registration.unregister();
+    unregisterWebhookTarget();
+  };
 }
 
 export {
@@ -635,8 +657,6 @@ export async function monitorZaloProvider(options: ZaloMonitorOptions): Promise<
       throw new Error("Zalo webhookPath could not be derived");
     }
 
-    await setWebhook(token, { url: webhookUrl, secret_token: webhookSecret }, fetcher);
-
     const unregister = registerZaloWebhookTarget({
       token,
       account,
@@ -649,6 +669,12 @@ export async function monitorZaloProvider(options: ZaloMonitorOptions): Promise<
       mediaMaxMb: effectiveMediaMaxMb,
       fetcher,
     });
+    try {
+      await setWebhook(token, { url: webhookUrl, secret_token: webhookSecret }, fetcher);
+    } catch (error) {
+      unregister();
+      throw error;
+    }
     stopHandlers.push(unregister);
     abortSignal.addEventListener(
       "abort",

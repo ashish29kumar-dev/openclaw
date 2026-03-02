@@ -4,6 +4,7 @@ import type { OpenClawConfig } from "openclaw/plugin-sdk";
 import {
   isRequestBodyLimitError,
   readRequestBodyWithLimit,
+  registerPluginWebhookRoute,
   registerWebhookTarget,
   rejectNonPostWebhookRequest,
   requestBodyErrorToText,
@@ -235,8 +236,26 @@ function removeDebouncer(target: WebhookTarget): void {
 }
 
 export function registerBlueBubblesWebhookTarget(target: WebhookTarget): () => void {
+  const registration = registerPluginWebhookRoute({
+    path: target.path,
+    handler: async (req, res) => {
+      const handled = await handleBlueBubblesWebhookRequest(req, res);
+      if (!handled && !res.headersSent) {
+        res.statusCode = 404;
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.end("Not Found");
+      }
+    },
+    pluginId: "bluebubbles",
+    accountId: target.account.accountId,
+    log: target.runtime.log,
+  });
+  if (!registration.ok) {
+    throw new Error(`Failed to register HTTP route: ${target.path}`);
+  }
   const registered = registerWebhookTarget(webhookTargets, target);
   return () => {
+    registration.unregister();
     registered.unregister();
     // Clean up debouncer when target is unregistered
     removeDebouncer(registered.target);

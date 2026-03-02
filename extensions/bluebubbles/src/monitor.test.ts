@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { OpenClawConfig, PluginRuntime } from "openclaw/plugin-sdk";
 import { removeAckReactionAfterReply, shouldAckReaction } from "openclaw/plugin-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEmptyPluginRegistry } from "../../../src/plugins/registry.js";
+import { setActivePluginRegistry } from "../../../src/plugins/runtime.js";
 import type { ResolvedBlueBubblesAccount } from "./accounts.js";
 import { fetchBlueBubblesHistory } from "./history.js";
 import {
@@ -392,6 +394,50 @@ describe("BlueBubbles webhook monitor", () => {
 
   afterEach(() => {
     unregister?.();
+  });
+
+  it("registers an exact webhook route while the target is active", () => {
+    const registry = createEmptyPluginRegistry();
+    setActivePluginRegistry(registry);
+
+    unregister = registerBlueBubblesWebhookTarget({
+      account: createMockAccount(),
+      config: {} as OpenClawConfig,
+      runtime: {},
+      core: createMockRuntime(),
+      path: "/bluebubbles-webhook",
+    });
+
+    expect(registry.httpRoutes).toContainEqual(
+      expect.objectContaining({
+        pluginId: "bluebubbles",
+        path: "/bluebubbles-webhook",
+        kind: "webhook",
+      }),
+    );
+  });
+
+  it("rejects a webhook target when the path conflicts with a core route", () => {
+    const registry = createEmptyPluginRegistry();
+    setActivePluginRegistry(registry);
+
+    expect(() => {
+      unregister = registerBlueBubblesWebhookTarget({
+        account: createMockAccount(),
+        config: {} as OpenClawConfig,
+        runtime: {},
+        core: createMockRuntime(),
+        path: "/chat",
+      });
+    }).toThrow("Failed to register HTTP route: /chat");
+    expect(registry.httpRoutes).toHaveLength(0);
+    expect(registry.diagnostics).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        pluginId: "bluebubbles",
+        message: "http webhook route conflicts with core path: /chat",
+      }),
+    );
   });
 
   describe("webhook parsing + auth handling", () => {

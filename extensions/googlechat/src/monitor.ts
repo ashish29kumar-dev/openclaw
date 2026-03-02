@@ -6,6 +6,7 @@ import {
   createScopedPairingAccess,
   createReplyPrefixOptions,
   readJsonBodyWithLimit,
+  registerPluginWebhookRoute,
   registerWebhookTarget,
   rejectNonPostWebhookRequest,
   isDangerousNameMatchingEnabled,
@@ -100,7 +101,28 @@ function warnDeprecatedUsersEmailEntries(
 }
 
 export function registerGoogleChatWebhookTarget(target: WebhookTarget): () => void {
-  return registerWebhookTarget(webhookTargets, target).unregister;
+  const registration = registerPluginWebhookRoute({
+    path: target.path,
+    handler: async (req, res) => {
+      const handled = await handleGoogleChatWebhookRequest(req, res);
+      if (!handled && !res.headersSent) {
+        res.statusCode = 404;
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.end("Not Found");
+      }
+    },
+    pluginId: "googlechat",
+    accountId: target.account.accountId,
+    log: target.runtime.log,
+  });
+  if (!registration.ok) {
+    throw new Error(`Failed to register HTTP route: ${target.path}`);
+  }
+  const registered = registerWebhookTarget(webhookTargets, target);
+  return () => {
+    registration.unregister();
+    registered.unregister();
+  };
 }
 
 function normalizeAudienceType(value?: string | null): GoogleChatAudienceType | undefined {

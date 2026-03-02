@@ -5,6 +5,11 @@ import type { ResolvedGatewayAuth } from "./auth.js";
 import type { HooksConfigResolved } from "./hooks.js";
 import { canonicalizePathVariant, isProtectedPluginRoutePath } from "./security-path.js";
 import { createGatewayHttpServer, createHooksRequestHandler } from "./server-http.js";
+import { createTestRegistry } from "./server/__tests__/test-utils.js";
+import {
+  createGatewayPluginRequestHandler,
+  shouldEnforceGatewayAuthForPluginPath,
+} from "./server/plugins-http.js";
 import { withTempConfig } from "./test-temp-config.js";
 
 type GatewayHttpServer = ReturnType<typeof createGatewayHttpServer>;
@@ -526,6 +531,69 @@ describe("gateway plugin HTTP auth boundary", () => {
     });
   });
 
+  test("keeps exact webhook routes ungated while still enforcing auth on default exact routes", async () => {
+    const registry = createTestRegistry({
+      httpRoutes: [
+        {
+          pluginId: "bluebubbles",
+          path: "/bluebubbles-webhook",
+          handler: (_req: IncomingMessage, res: ServerResponse) => {
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
+            res.end("webhook-ok");
+          },
+          kind: "webhook",
+          source: "bluebubbles",
+        },
+        {
+          pluginId: "route",
+          path: "/plugin/default",
+          handler: (_req: IncomingMessage, res: ServerResponse) => {
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
+            res.end("default-ok");
+          },
+          kind: "default",
+          source: "route",
+        },
+      ],
+    });
+    const handlePluginRequest = createGatewayPluginRequestHandler({
+      registry,
+      log: {
+        warn: vi.fn(),
+      } as unknown as ReturnType<typeof createSubsystemLogger>,
+    });
+
+    await withGatewayServer({
+      prefix: "openclaw-plugin-http-auth-webhook-exact-test-",
+      resolvedAuth: AUTH_TOKEN,
+      overrides: {
+        handlePluginRequest,
+        shouldEnforcePluginGatewayAuth: (requestPath) =>
+          shouldEnforceGatewayAuthForPluginPath(registry, requestPath),
+      },
+      run: async (server) => {
+        const webhookResponse = await sendRequest(server, {
+          path: "/bluebubbles-webhook",
+          method: "POST",
+        });
+        expect(webhookResponse.res.statusCode).toBe(200);
+        expect(webhookResponse.getBody()).toBe("webhook-ok");
+
+        const defaultResponse = await sendRequest(server, { path: "/plugin/default" });
+        expectUnauthorizedResponse(defaultResponse);
+
+        const authenticatedDefaultResponse = await sendRequest(server, {
+          path: "/plugin/default",
+          authorization: "Bearer test-token",
+        });
+        expect(authenticatedDefaultResponse.res.statusCode).toBe(200);
+        expect(authenticatedDefaultResponse.getBody()).toBe("default-ok");
+      },
+    });
+  });
+
   test("serves plugin routes before control ui spa fallback", async () => {
     const handlePluginRequest = vi.fn(async (req: IncomingMessage, res: ServerResponse) => {
       const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
@@ -586,6 +654,67 @@ describe("gateway plugin HTTP auth boundary", () => {
         expect(response.res.statusCode).toBe(503);
         expect(response.getBody()).toContain("Control UI assets not found");
         expect(handlePluginRequest).not.toHaveBeenCalled();
+      },
+    });
+  });
+
+  test("lets exact webhook routes bypass the root control ui spa without restoring generic precedence", async () => {
+    const resolvedAuth: ResolvedGatewayAuth = {
+      mode: "none",
+      token: undefined,
+      password: undefined,
+      allowTailscale: false,
+    };
+
+    await withTempConfig({
+      cfg: { gateway: { trustedProxies: [] } },
+      prefix: "openclaw-plugin-http-webhook-bypass-test-",
+      run: async () => {
+        const handlePluginRequest = vi.fn(async (req: IncomingMessage, res: ServerResponse) => {
+          const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+          if (pathname === "/bluebubbles-webhook") {
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
+            res.end("plugin-webhook");
+            return true;
+          }
+          if (pathname === "/chat") {
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
+            res.end("plugin-shadow");
+            return true;
+          }
+          return false;
+        });
+
+        const server = createGatewayHttpServer({
+          canvasHost: null,
+          clients: new Set(),
+          controlUiEnabled: true,
+          controlUiBasePath: "",
+          controlUiRoot: { kind: "missing" },
+          openAiChatCompletionsEnabled: false,
+          openResponsesEnabled: false,
+          handleHooksRequest: async () => false,
+          handlePluginRequest,
+          shouldBypassControlUiSpaForPath: (requestPath) => requestPath === "/bluebubbles-webhook",
+          resolvedAuth,
+        });
+
+        const webhookResponse = createResponse();
+        await dispatchRequest(
+          server,
+          createRequest({ path: "/bluebubbles-webhook", method: "POST" }),
+          webhookResponse.res,
+        );
+        expect(webhookResponse.res.statusCode).toBe(200);
+        expect(webhookResponse.getBody()).toBe("plugin-webhook");
+
+        const chatResponse = createResponse();
+        await dispatchRequest(server, createRequest({ path: "/chat" }), chatResponse.res);
+        expect(chatResponse.res.statusCode).toBe(503);
+        expect(chatResponse.getBody()).toContain("Control UI assets not found");
+        expect(handlePluginRequest).toHaveBeenCalledTimes(1);
       },
     });
   });
