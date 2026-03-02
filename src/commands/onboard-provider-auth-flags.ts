@@ -13,6 +13,7 @@ type OnboardProviderAuthOptionKey = keyof Pick<
   | "kimiCodeApiKey"
   | "geminiApiKey"
   | "zaiApiKey"
+  | "qiniuApiKey"
   | "xiaomiApiKey"
   | "minimaxApiKey"
   | "syntheticApiKey"
@@ -115,6 +116,13 @@ export const ONBOARD_PROVIDER_AUTH_FLAGS: ReadonlyArray<OnboardProviderAuthFlag>
     description: "Z.AI API key",
   },
   {
+    optionKey: "qiniuApiKey",
+    authChoice: "qiniu-api-key",
+    cliFlag: "--qiniu-api-key",
+    cliOption: "--qiniu-api-key <key>",
+    description: "Qiniu Cloud API key",
+  },
+  {
     optionKey: "xiaomiApiKey",
     authChoice: "xiaomi-api-key",
     cliFlag: "--xiaomi-api-key",
@@ -197,5 +205,12 @@ export const ONBOARD_PROVIDER_AUTH_FLAGS: ReadonlyArray<OnboardProviderAuthFlag>
     cliFlag: "--byteplus-api-key",
     cliOption: "--byteplus-api-key <key>",
     description: "BytePlus API key",
+  },
+  {
+    optionKey: "qiniuApiKey",
+    authChoice: "qiniu-api-key",
+    cliFlag: "--qiniu-api-key",
+    cliOption: "--qiniu-api-key <key>",
+    description: "Qiniu Cloud API key",
   },
 ];

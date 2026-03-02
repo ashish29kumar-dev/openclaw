@@ -33,6 +33,7 @@ export type AuthChoice =
   | "zai-coding-cn"
   | "zai-global"
   | "zai-cn"
+  | "qiniu-api-key"
   | "xiaomi-api-key"
   | "minimax-cloud"
   | "minimax"
@@ -49,6 +50,7 @@ export type AuthChoice =
   | "volcengine-api-key"
   | "byteplus-api-key"
   | "qianfan-api-key"
+  | "qiniu-api-key"
   | "custom-api-key"
   | "skip";
 export type AuthChoiceGroupId =
@@ -65,6 +67,7 @@ export type AuthChoiceGroupId =
   | "cloudflare-ai-gateway"
   | "moonshot"
   | "zai"
+  | "qiniu"
   | "xiaomi"
   | "opencode-zen"
   | "minimax"
@@ -78,6 +81,7 @@ export type AuthChoiceGroupId =
   | "xai"
   | "volcengine"
   | "byteplus"
+  | "qiniu"
   | "custom";
 export type GatewayAuthChoice = "token" | "password";
 export type ResetScope = "config" | "config+creds+sessions" | "full";
@@ -124,6 +128,7 @@ export type OnboardOptions = {
   kimiCodeApiKey?: string;
   geminiApiKey?: string;
   zaiApiKey?: string;
+  qiniuApiKey?: string;
   xiaomiApiKey?: string;
   minimaxApiKey?: string;
   syntheticApiKey?: string;
