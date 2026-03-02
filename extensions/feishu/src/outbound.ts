@@ -1,9 +1,15 @@
 import fs from "fs";
 import path from "path";
 import type { ChannelOutboundAdapter } from "openclaw/plugin-sdk";
+import { resolveFeishuAccount } from "./accounts.js";
 import { sendMediaFeishu } from "./media.js";
 import { getFeishuRuntime } from "./runtime.js";
-import { sendMessageFeishu } from "./send.js";
+import { sendMarkdownCardFeishu, sendMessageFeishu } from "./send.js";
+
+/** Match code fences or markdown tables — same heuristic as reply-dispatcher. */
+function shouldUseCard(text: string): boolean {
+  return /```[\s\S]*?```/.test(text) || /\|.+\|[\r\n]+\|[-:| ]+\|/.test(text);
+}
 
 function normalizePossibleLocalImagePath(text: string | undefined): string | null {
   const raw = text?.trim();
@@ -61,6 +67,15 @@ export const feishuOutbound: ChannelOutboundAdapter = {
         console.error(`[feishu] local image path auto-send failed:`, err);
         // fall through to plain text as last resort
       }
+    }
+
+    // Respect renderMode config — use card mode for markdown table support.
+    const account = resolveFeishuAccount({ cfg, accountId: accountId ?? undefined });
+    const renderMode = account.config?.renderMode ?? "auto";
+    const useCard = renderMode === "card" || (renderMode === "auto" && shouldUseCard(text));
+    if (useCard) {
+      const result = await sendMarkdownCardFeishu({ cfg, to, text, accountId: accountId ?? undefined });
+      return { channel: "feishu", ...result };
     }
 
     const result = await sendMessageFeishu({ cfg, to, text, accountId: accountId ?? undefined });
