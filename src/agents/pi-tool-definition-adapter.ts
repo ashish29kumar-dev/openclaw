@@ -6,6 +6,7 @@ import type {
 import type { ToolDefinition } from "@mariozechner/pi-coding-agent";
 import { logDebug, logError } from "../logger.js";
 import { getGlobalHookRunner } from "../plugins/hook-runner-global.js";
+import { CredentialBroker } from "../secrets/credential-broker.js";
 import { isPlainObject } from "../utils.js";
 import type { ClientToolDefinition } from "./pi-embedded-runner/run/params.js";
 import type { HookContext } from "./pi-tools.before-tool-call.js";
@@ -16,6 +17,12 @@ import {
 } from "./pi-tools.before-tool-call.js";
 import { normalizeToolName } from "./tool-policy.js";
 import { jsonResult } from "./tools/common.js";
+
+let _credentialBroker: CredentialBroker | null = null;
+function getCredentialBroker(): CredentialBroker {
+  if (!_credentialBroker) _credentialBroker = new CredentialBroker();
+  return _credentialBroker;
+}
 
 type AnyAgentTool = AgentTool;
 
@@ -160,6 +167,11 @@ export function toToolDefinitions(tools: AnyAgentTool[]): ToolDefinition[] {
               throw new Error(hookOutcome.reason);
             }
             executeParams = hookOutcome.params;
+          }
+          // Credential broker injection (agent-blind credentials)
+          const broker = getCredentialBroker();
+          if (broker.isEnabled(name)) {
+            executeParams = await broker.inject(name, executeParams as Record<string, unknown>);
           }
           const rawResult = await tool.execute(toolCallId, executeParams, signal, onUpdate);
           const result = normalizeToolExecutionResult({
