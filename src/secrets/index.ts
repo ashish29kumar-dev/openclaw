@@ -220,6 +220,15 @@ export async function getSecret(name: string): Promise<string> {
     const grantStatus = await checkGrant(name);
     if (grantStatus.status !== "valid") {
       const tierConfig = getTierConfig(tier);
+      // Audit log the denial before throwing
+      await auditLog({
+        event: "credential_denied",
+        name,
+        timestamp: Date.now(),
+        details: { tier, grantStatus: grantStatus.status },
+      }).catch(() => {
+        // Never let audit log failure mask the real error
+      });
       throw new Error(
         `No valid grant for '${name}' (tier: ${tier}, default TTL: ${tierConfig.defaultTtl}m)`,
       );

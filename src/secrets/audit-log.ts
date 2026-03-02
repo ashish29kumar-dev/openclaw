@@ -1,14 +1,14 @@
 /**
  * Audit logging for credential access and grants.
- * 
+ *
  * Writes JSONL (JSON Lines) to {dataDir}/audit/credentials.jsonl.
  * Each line is a JSON object with event details.
  */
 
 import { mkdir, appendFile, stat, rename, readFile } from "node:fs/promises";
-import { join, dirname } from "node:path";
 import os from "node:os";
-import { STATE_DIR, CONFIG_PATH } from "../config/paths.js";
+import { join, dirname } from "node:path";
+import { resolveStateDir, resolveConfigPath } from "../config/paths.js";
 
 /** Max audit log size before rotation (5MB). */
 const MAX_LOG_SIZE = 5 * 1024 * 1024;
@@ -50,7 +50,7 @@ function expandTilde(p: string): string {
  */
 async function getAuditLogPath(): Promise<string> {
   try {
-    const raw = await readFile(CONFIG_PATH, "utf-8");
+    const raw = await readFile(resolveConfigPath(process.env), "utf-8");
     const cfg = JSON.parse(raw) as { auditLog?: string };
     if (cfg.auditLog) {
       return expandTilde(cfg.auditLog);
@@ -58,7 +58,7 @@ async function getAuditLogPath(): Promise<string> {
   } catch {
     // Config unreadable — fall back to default
   }
-  return join(STATE_DIR, "audit", "credentials.jsonl");
+  return join(resolveStateDir(process.env), "audit", "credentials.jsonl");
 }
 
 /**
@@ -68,10 +68,10 @@ async function getAuditLogPath(): Promise<string> {
 export async function auditLog(entry: AuditEntry): Promise<void> {
   const logPath = await getAuditLogPath();
   const logDir = dirname(logPath);
-  
+
   // Ensure audit directory exists with restricted permissions
   await mkdir(logDir, { recursive: true, mode: 0o700 });
-  
+
   // Rotate if log exceeds max size
   try {
     const stats = await stat(logPath);
@@ -82,7 +82,7 @@ export async function auditLog(entry: AuditEntry): Promise<void> {
   } catch {
     // File doesn't exist yet, no rotation needed
   }
-  
+
   // Append JSON line
   const line = JSON.stringify(entry) + "\n";
   await appendFile(logPath, line, { encoding: "utf-8", mode: 0o600 });
