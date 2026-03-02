@@ -8,6 +8,8 @@ import {
 } from "./docker-bind-source-map.js";
 import { sanitizeEnvVars } from "./sanitize-env-vars.js";
 
+let selfContainerMountsPromise: Promise<DockerMountLike[] | null> | null = null;
+
 type ExecDockerRawOptions = {
   allowFailure?: boolean;
   input?: Buffer | string;
@@ -397,33 +399,96 @@ function appendCustomBinds(args: string[], cfg: SandboxDockerConfig): void {
   }
 }
 
-async function readDockerSelfMounts(): Promise<DockerMountLike[] | null> {
-  if (!fs.existsSync("/.dockerenv")) {
-    return null;
-  }
-  const containerRef = process.env.HOSTNAME?.trim();
-  if (!containerRef) {
-    return null;
-  }
-  const result = await execDocker(["inspect", "-f", "{{json .Mounts}}", containerRef], {
-    allowFailure: true,
-  });
-  if (result.code !== 0) {
-    return null;
-  }
-  const raw = result.stdout.trim();
-  if (!raw) {
-    return null;
-  }
+function parseDockerSelfMounts(raw: string): DockerMountLike[] | null {
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) {
       return null;
     }
-    return parsed as DockerMountLike[];
+    const mounts = parsed.filter(
+      (entry): entry is DockerMountLike =>
+        !!entry &&
+        typeof entry === "object" &&
+        typeof (entry as { Source?: unknown }).Source === "string" &&
+        typeof (entry as { Destination?: unknown }).Destination === "string",
+    );
+    if (!mounts.length) {
+      return null;
+    }
+    return mounts;
   } catch {
     return null;
   }
+}
+
+function resolveSelfContainerRefFromCgroup(): string | null {
+  try {
+    const cgroup = fs.readFileSync("/proc/self/cgroup", "utf8");
+    for (const line of cgroup.split(/\r?\n/)) {
+      const parts = line.trim().split(":");
+      if (parts.length < 3) {
+        continue;
+      }
+      const mountPath = parts.at(-1)?.trim();
+      if (!mountPath || mountPath === "/") {
+        continue;
+      }
+
+      const dockerMatch = mountPath.match(/\/docker\/([0-9a-f]{12,64})(?:\/|$)/i);
+      if (dockerMatch?.[1]) {
+        return dockerMatch[1];
+      }
+
+      const scopeMatch = mountPath.match(
+        /(?:^|\/)(?:docker-|containerd-|cri-containerd-)([0-9a-f]{12,64})(?:\.scope)?(?:\/|$)/i,
+      );
+      if (scopeMatch?.[1]) {
+        return scopeMatch[1];
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function readDockerSelfMounts(): Promise<DockerMountLike[] | null> {
+  if (selfContainerMountsPromise) {
+    return selfContainerMountsPromise;
+  }
+
+  const read = async () => {
+    if (!fs.existsSync("/.dockerenv")) {
+      return null;
+    }
+    const containerRef =
+      process.env.OPENCLAW_SANDBOX_SELF_CONTAINER?.trim() ||
+      resolveSelfContainerRefFromCgroup() ||
+      process.env.HOSTNAME?.trim() ||
+      "";
+    if (!containerRef) {
+      return null;
+    }
+    const result = await execDocker(
+      ["inspect", "--type", "container", "-f", "{{json .Mounts}}", containerRef],
+      { allowFailure: true },
+    );
+    if (result.code !== 0) {
+      return null;
+    }
+    const raw = result.stdout.trim();
+    if (!raw) {
+      return null;
+    }
+    return parseDockerSelfMounts(raw);
+  };
+
+  selfContainerMountsPromise = read();
+  const mounts = await selfContainerMountsPromise;
+  if (!mounts) {
+    selfContainerMountsPromise = null;
+  }
+  return mounts;
 }
 
 async function createSandboxContainer(params: {
